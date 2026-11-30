@@ -46,6 +46,23 @@ describe("readFullTreball", () => {
     expect(cols.get("P2|AJT|PIRVO")?.files).toBe(1);
   });
 
+  it("reads sheets whose «Àrea» and «Projecte» rows are shifted one column to the right", () => {
+    // Like DD_SERVEIS EXTERNS_EQUIPAMENTS: the code sits over the amount column, not the percentage
+    const cols = new Map<string, ColumnaProjecte>();
+    const files = readFullTreball("DD_SERVEIS", [
+      [],
+      [null, null, "Centre Cost Projecte", "IFEGEN/GEN/P1", null, "AJT/PIRVO/P2", null],
+      [null, null, "Finançador", "IFEGEN", null, "AJT", null],
+      [null, null, null, "Àrea", "GEN", null, "PIRVO"],
+      [null, null, null, "Projecte", "P1", null, "P2"],
+      [],
+      ["NUM. APUNTE", "NDOC_A3", "FACTURA", "% P1", "Import P1", "% P2", "Import P2", "Cost Total"],
+      [101, "2026/1", "F1", 0.25, 60, 0.75, 180, 240],
+    ], cols)!;
+    expect(files).toHaveLength(1);
+    expect(files[0].percentatges).toEqual({ "P1|IFEGEN|GEN": 0.25, "P2|AJT|PIRVO": 0.75 });
+  });
+
   it("returns null when the sheet does not have the expected layout", () => {
     expect(readFullTreball("DD_X", [["a"], ["NDOC_A3"]], new Map())).toBeNull();
   });

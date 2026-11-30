@@ -75,16 +75,26 @@ export function readFullTreball(full: string, rows: unknown[][], columnes: Map<s
   const cCost = header.findIndex(v => cleanStr(v).startsWith("costtotal"));
   if (cDoc === -1 || cCost === -1) return null;
 
-  // Project columns: every column to the right of the «Projecte» label with a code
+  // Project columns: every column to the right of the «Projecte» label with a code.
+  // The percentage column is the one under the «Finançador» value. In some sheets the «Àrea» and
+  // «Projecte» rows are shifted one column to the right (label and values), so each row is read
+  // relative to the column of its own label.
   const codis = rows[projRow] || [];
   const fins = rows[projRow - 2] || [];
   const areas = rows[projRow - 1] || [];
+  const labelCol = (r: unknown[], name: string) => (r || []).findIndex(v => cleanStr(v) === name);
+  const finCol = labelCol(fins, "financador");
+  const baseCol = finCol !== -1 ? finCol : projCol;
+  const areaCol = labelCol(areas, "area");
+  const dArea = (areaCol !== -1 ? areaCol : projCol) - baseCol;
+  const dProj = projCol - baseCol;
   const projectCols: { col: number; key: string }[] = [];
-  for (let j = projCol + 1; j < codis.length; j++) {
-    const codi = cellText(codis[j]);
+  const lastCol = Math.max(codis.length - dProj, fins.length);
+  for (let j = baseCol + 1; j < lastCol; j++) {
+    const codi = cellText(codis[j + dProj]);
     if (!codi) continue;
     const financador = cellText(fins[j]);
-    const area = cellText(areas[j]);
+    const area = cellText(areas[j + dArea]);
     const key = `${codi}|${financador}|${area}`;
     if (!columnes.has(key)) columnes.set(key, { key, codi, financador, area, files: 0 });
     projectCols.push({ col: j, key });
