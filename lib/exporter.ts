@@ -32,7 +32,7 @@ const BASE_HEADERS = [
 ];
 
 /** Columns an equivalence can choose to sort its invoices by in the exported partida sheet */
-export const ORDENAR_PER_OPCIONS = ["CODI ANALÍTIC PIS", "PROVEÏDOR"] as const;
+export const ORDENAR_PER_OPCIONS = ["CODI ANALÍTIC PIS", "PIS", "PROVEÏDOR", "COMPTE DESPESA"] as const;
 
 const compareCells = (a: any, b: any): number => {
   const sa = a == null ? "" : String(a).trim();

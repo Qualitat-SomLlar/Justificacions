@@ -18,8 +18,21 @@ export default function EquivalenciesPage() {
     deleteEquivalencia,
     setOrdenarPerEquivalencia,
     assignPartidaToCompte,
-    reloadSeedData
+    reloadSeedData,
+    ordreCatalegPendent,
+    aplicarOrdreCataleg
   } = useJustificacions();
+
+  const handleAplicarOrdre = () => {
+    if (
+      confirm(
+        `Vols aplicar l'ordre d'exportació del catàleg a ${ordreCatalegPendent.length} comptes que encara no en tenen?\n\n` +
+        "Els comptes que ja tenen un ordre triat no es modifiquen."
+      )
+    ) {
+      aplicarOrdreCataleg();
+    }
+  };
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -190,6 +203,16 @@ export default function EquivalenciesPage() {
         </div>
 
         <div className="flex items-center space-x-3">
+          {ordreCatalegPendent.length > 0 && (
+            <button
+              onClick={handleAplicarOrdre}
+              className="px-3 py-2 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+              title="Copia l'ordre d'exportació del catàleg als comptes que encara no en tenen"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 inline mr-1" />
+              Aplicar ordre del catàleg ({ordreCatalegPendent.length})
+            </button>
+          )}
           <button
             onClick={handleRestoreCatalog}
             className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
