@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { exportJustificacionsExcel } from "@/lib/exporter";
+import { exportJustificacionsExcel, ORDENAR_PER_OPCIONS } from "@/lib/exporter";
+import seedData from "@/lib/seed_data.json";
 import { Despesa, Imputacio, Partida, Projecte } from "@/lib/types";
 
 function despesa(over: Partial<Despesa>): Despesa {
@@ -204,5 +205,22 @@ describe("exportJustificacionsExcel: ordre per equivalència", () => {
       exportJustificacionsExcel(despeses, [], [], partides, 2026, [eq("629000000", "PROVEÏDOR"), eq("622000011", "CODI ANALÍTIC PIS")])
     );
     expect(ids(wb)).toEqual(["C", "A", "D", "B"]);
+  });
+
+  it("sorts by the PIS and COMPTE DESPESA columns", () => {
+    const despeses = [
+      despesa({ id: "A", ndoc_a3: "A", compte_despesa: "629000002", pis: "P2" }),
+      despesa({ id: "B", ndoc_a3: "B", compte_despesa: "629000001", pis: "P10" }),
+      despesa({ id: "C", ndoc_a3: "C", compte_despesa: "629000001", pis: "P1" }),
+    ];
+    const per = (col: string) =>
+      ids(read(exportJustificacionsExcel(despeses, [], [], partides, 2026, [eq("629000001", col), eq("629000002", col)])));
+    expect(per("PIS")).toEqual(["C", "A", "B"]);
+    expect(per("COMPTE DESPESA")).toEqual(["B", "C", "A"]);
+  });
+
+  it("every sort column of the initial catalog is one of the options", () => {
+    const usades = new Set(seedData.equivalencies.map((e: { ordenar_per?: string }) => e.ordenar_per).filter(Boolean));
+    expect([...usades].filter(c => !(ORDENAR_PER_OPCIONS as readonly string[]).includes(c as string))).toEqual([]);
   });
 });

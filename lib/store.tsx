@@ -107,6 +107,10 @@ interface JustificacionsContextType {
   updateEquivalencia: (eq: Equivalencia) => void;
   deleteEquivalencia: (compte: string) => void;
   setOrdenarPerEquivalencia: (compte: string, columna: string) => void;
+  /** Accounts without a sort column that have one in the initial catalog */
+  ordreCatalegPendent: Equivalencia[];
+  /** Copies the sort column of the initial catalog to the accounts that do not have one (never overwrites) */
+  aplicarOrdreCataleg: () => number;
   assignPartidaToCompte: (compte: string, partidaId: string) => void;
   addManualLog: (titol: string, detall: string, comentaris?: string) => void;
   updateLogComentari: (logId: string, comentari: string) => void;
@@ -1229,6 +1233,33 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   };
 
   // Restores the original catalog values without deleting what the users created afterwards
+  const ordreCatalegPendent = useMemo(() => {
+    const seedOrdre = new Map<string, string>();
+    for (const e of seedData.equivalencies as Equivalencia[]) {
+      if (e.ordenar_per && cleanStr(e.compte)) seedOrdre.set(cleanStr(e.compte), e.ordenar_per);
+    }
+    return equivalencies
+      .filter(e => !e.ordenar_per && seedOrdre.has(cleanStr(e.compte)))
+      .map(e => ({ ...e, ordenar_per: seedOrdre.get(cleanStr(e.compte))! }));
+  }, [equivalencies]);
+
+  const aplicarOrdreCataleg = () => {
+    if (ordreCatalegPendent.length === 0) return 0;
+    const byCompte = new Map(ordreCatalegPendent.map(e => [cleanStr(e.compte), e.ordenar_per!]));
+    commit({
+      equivalencies: equivalencies.map(e => {
+        const ordre = byCompte.get(cleanStr(e.compte));
+        return ordre && !e.ordenar_per ? { ...e, ordenar_per: ordre } : e;
+      }),
+    });
+    recordLog(
+      "equivalencia",
+      "Ordre d'Exportació del Catàleg",
+      `S'ha aplicat l'ordre d'exportació del catàleg a ${ordreCatalegPendent.length} comptes que no en tenien. Els comptes que ja tenien un ordre l'han mantingut.`
+    );
+    return ordreCatalegPendent.length;
+  };
+
   const reloadSeedData = () => {
     const restore = <T,>(current: T[], seed: T[], key: (item: T) => string): T[] => {
       const seedMap = new Map(seed.map(item => [key(item), item]));
@@ -1275,6 +1306,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         updateEquivalencia,
         deleteEquivalencia,
         setOrdenarPerEquivalencia,
+        ordreCatalegPendent,
+        aplicarOrdreCataleg,
         assignPartidaToCompte,
         bulkAssignPartida,
         unificarPartides,
