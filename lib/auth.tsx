@@ -13,7 +13,7 @@ import {
 } from "firebase/auth";
 import { waitForPendingWrites } from "firebase/firestore";
 import { auth, db, googleProvider, microsoftProvider, MICROSOFT_LOGIN_ENABLED } from "./firebase";
-import { accountEmail, isAllowedEmail, LoginProvider, loginErrorMessage } from "./access";
+import { AccountLike, checkAccount, LoginProvider, loginErrorMessage } from "./access";
 import { ShieldCheck, AlertCircle, UserCheck } from "lucide-react";
 
 interface AuthContextType {
@@ -31,6 +31,16 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 const notAllowedMessage = (email: string) =>
   `El compte "${email || "sense correu"}" no té permís d'accés. Aquesta plataforma està restringida als comptes corporatius @somllar.cat i @prohabitatge.org.`;
+
+const noEmailMessage = (email: string) =>
+  `El compte "${email}" no ha compartit el correu amb l'inici de sessió i la base de dades no el pot autoritzar. Entra amb el botó de Google o demana a l'equip de Digitalització que revisi el compte a la consola de Firebase.`;
+
+/** Null when the account may enter; otherwise the message to show. */
+const refusalOf = (user: AccountLike): string | null => {
+  const check = checkAccount(user);
+  if (check.ok) return null;
+  return check.motiu === "sense_correu" ? noEmailMessage(check.email) : notAllowedMessage(check.email);
+};
 
 // El mode proves no passa per Firebase Auth: només s'activa en desenvolupament local
 // o si s'habilita explícitament amb NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true.
@@ -64,14 +74,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
-        const email = accountEmail(currentUser);
-        if (isAllowedEmail(email)) {
+        const refusal = refusalOf(currentUser);
+        if (!refusal) {
           setUser(currentUser);
           setError(null);
         } else {
           await fbSignOut(auth);
           setUser(null);
-          setError(notAllowedMessage(email));
+          setError(refusal);
         }
       } else {
         setUser(null);
@@ -90,12 +100,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       const result = await signInWithPopup(auth, provider === "google" ? googleProvider : microsoftProvider);
-      const email = accountEmail(result.user);
-      if (!isAllowedEmail(email)) {
+      const refusal = refusalOf(result.user);
+      if (refusal) {
         pendingLink.current = null;
         await fbSignOut(auth);
         setUser(null);
-        setError(notAllowedMessage(email));
+        setError(refusal);
         return;
       }
       const pending = pendingLink.current;

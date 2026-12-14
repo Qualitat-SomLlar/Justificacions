@@ -25,6 +25,19 @@ export function accountEmail(user: AccountLike | null | undefined): string {
   return String(user.email || fromProvider || "").trim().toLowerCase();
 }
 
+/**
+ * Whether the account may use the platform, with the message to show when it may not.
+ * The Firestore rules only see the e-mail of the user itself (request.auth.token.email): an account
+ * whose e-mail is only in the provider data would get in and then be refused every read and write,
+ * so it is turned away here with a message that says why.
+ */
+export function checkAccount(user: AccountLike | null | undefined): { ok: true } | { ok: false; email: string; motiu: "domini" | "sense_correu" } {
+  const email = accountEmail(user);
+  if (!isAllowedEmail(email)) return { ok: false, email, motiu: "domini" };
+  if (!isAllowedEmail(user?.email)) return { ok: false, email, motiu: "sense_correu" };
+  return { ok: true };
+}
+
 export type LoginProvider = "google" | "microsoft";
 
 export const PROVIDER_LABEL: Record<LoginProvider, string> = {

@@ -90,7 +90,7 @@ interface JustificacionsContextType {
   importImputacionsTreball: (
     canvis: { despesa_id: string; allocations: { projecte_id: string; percentatge: number; import: number }[] }[],
     resum: { fitxer: string; sobreescrites: number; noves: number; avisos: string }
-  ) => void;
+  ) => number;
   bulkResetImputacions: (despesaIds: string[], comentaris?: string) => void;
   bulkDeleteDespeses: (despesaIds: string[], comentaris?: string) => void;
   addProjecte: (p: Omit<Projecte, "id">) => boolean;
@@ -891,8 +891,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   const importImputacionsTreball = (
     canvis: { despesa_id: string; allocations: { projecte_id: string; percentatge: number; import: number }[] }[],
     resum: { fitxer: string; sobreescrites: number; noves: number; avisos: string }
-  ) => {
-    if (canvis.length === 0) return;
+  ): number => {
+    if (canvis.length === 0) return 0;
     const idSet = new Set(canvis.map(c => c.despesa_id));
     const despesaById = new Map(despeses.map(d => [d.id, d]));
     const meta = { now: new Date().toISOString(), usuari: currentUserEmail() };
@@ -910,12 +910,15 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       : undefined;
 
     commit({ imputacions: [...imputacions.filter(imp => !idSet.has(imp.despesa_id)), ...newImps], despeses: despesesUpdate });
+    // Read-only, another exercici loaded or a pending change: nothing was saved
+    if (refusedRef.current) return 0;
 
     recordLog(
       "imputacio",
       `Importació d'Imputacions des d'Excel (${canvis.length} factures)`,
       `Fitxer: ${resum.fitxer}. ${resum.noves} factures sense imputació prèvia i ${resum.sobreescrites} amb imputacions substituïdes; ${newImps.length} imputacions a projectes.${resum.avisos ? ` ${resum.avisos}` : ""}`
     );
+    return canvis.length;
   };
 
   const bulkResetImputacions = (despesaIds: string[], comentaris?: string) => {

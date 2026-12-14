@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { ColumnaProjecte, planImportacio, readFitxerTreball, readFullTreball, suggestProjectes } from "@/lib/imputacions_import";
+import { ColumnaProjecte, parsePercentatge, planImportacio, readFitxerTreball, readFullTreball, suggestProjectes } from "@/lib/imputacions_import";
 import { Despesa, Imputacio, Projecte } from "@/lib/types";
 
 // Sheet like the working file: rows 2-5 identify the projects (label in column C), row 7 has the headers
@@ -30,6 +30,21 @@ function despesa(over: Partial<Despesa>): Despesa {
 
 const projecte = (id: string, codi: string, financador: string, area: string): Projecte =>
   ({ id, codi, nom: codi, financador, area, dates_text: "", actiu: true });
+
+describe("parsePercentatge", () => {
+  it("reads numeric cells as fractions and text percentages as the same fraction", () => {
+    expect(parsePercentatge(0.5)).toBe(0.5);
+    expect(parsePercentatge("50%")).toBe(0.5);
+    expect(parsePercentatge(" 12,5 % ")).toBeCloseTo(0.125, 10);
+    expect(parsePercentatge("0,25")).toBe(0.25);
+  });
+
+  it("reads a text percentage of a sheet row as a fraction", () => {
+    const columnes = new Map<string, ColumnaProjecte>();
+    const files = readFullTreball("DD_TELEFONIA", sheetRows([["1", "2026/1", "F1", "50%", 50, null, null, 100]]), columnes)!;
+    expect(Object.values(files[0].percentatges)).toEqual([0.5]);
+  });
+});
 
 describe("readFullTreball", () => {
   it("reads the project columns and only the rows with percentages", () => {
@@ -117,6 +132,15 @@ describe("planImportacio", () => {
       { projecte_id: "P1", import: 80, percentatge: 80 },
       { projecte_id: "P2", import: 20, percentatge: 20 },
     ]);
+  });
+
+  it("flags the invoice when any of its rows comes from a sheet of another partida", () => {
+    const pla = planImportacio(
+      { files: [fila({ cost_total: 60 }), fila({ full: "DD_MOBLES", cost_total: 40 })] },
+      [despesa({})], [], map
+    );
+    expect(pla.canvis).toHaveLength(1);
+    expect(pla.canvis[0].partidaDiferent).toBe(true);
   });
 
   it("tells apart invoices of the same document by partida, invoice number and flat", () => {

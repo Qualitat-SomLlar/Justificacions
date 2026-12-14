@@ -48,6 +48,15 @@ function cellText(v: unknown): string {
   return v === null || v === undefined ? "" : String(v).trim();
 }
 
+/**
+ * Percentage of a cell as a fraction. Percentage cells reach us as numbers (0.5 = 50%); a percentage
+ * typed as text («50%», «12,5 %») is converted to the same fraction.
+ */
+export function parsePercentatge(v: unknown): number {
+  if (typeof v === "string" && v.trim().endsWith("%")) return parseNum(v.trim().slice(0, -1)) / 100;
+  return parseNum(v);
+}
+
 export function sheetNamesTreball(names: string[]): string[] {
   return names.filter(n => PARTIDA_SHEET.test(n));
 }
@@ -110,7 +119,7 @@ export function readFullTreball(full: string, rows: unknown[][], columnes: Map<s
     for (const { col: j, key } of projectCols) {
       const v = r[j];
       if (v === null || v === undefined || v === "") continue;
-      const pct = parseNum(v);
+      const pct = parsePercentatge(v);
       if (!Number.isFinite(pct) || Math.abs(pct) < 1e-9) continue;
       percentatges[key] = (percentatges[key] || 0) + pct;
     }
@@ -249,8 +258,10 @@ export function planImportacio(
     if (pool.length > 1) { ambigues.push(f); continue; }
 
     const d = pool[0];
-    if (!acc.has(d.id)) acc.set(d.id, { despesa: d, imports: new Map(), cost: 0, partidaDiferent: samePartida.length === 0, files: [] });
+    if (!acc.has(d.id)) acc.set(d.id, { despesa: d, imports: new Map(), cost: 0, partidaDiferent: false, files: [] });
     const a = acc.get(d.id)!;
+    // Any row of the invoice found outside its sheet's partida flags it
+    if (samePartida.length === 0) a.partidaDiferent = true;
     a.cost += f.cost_total;
     a.files.push(f);
     for (const [key, pct] of mapped) {
