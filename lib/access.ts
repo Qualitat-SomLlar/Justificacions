@@ -65,3 +65,35 @@ export function loginErrorMessage(code: string | undefined, provider: LoginProvi
       return fallback || "S'ha produït un error en iniciar la sessió.";
   }
 }
+
+/** Whether the account already signs in with the given Firebase provider (e.g. "microsoft.com"). */
+export function hasProvider(user: { providerData?: { providerId?: string | null }[] } | null | undefined, providerId: string): boolean {
+  return (user?.providerData || []).some(p => p?.providerId === providerId);
+}
+
+/**
+ * User-facing message for an error while linking a Microsoft account to the signed-in account
+ * (null = nothing to show, e.g. popup closed).
+ */
+export function linkMicrosoftErrorMessage(code: string | undefined, fallback?: string): string | null {
+  switch (code) {
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return null;
+    case "auth/popup-blocked":
+      return "El navegador ha bloquejat la finestra de Microsoft. Permet les finestres emergents per a aquest lloc i torna-ho a provar.";
+    case "auth/provider-already-linked":
+      return "Aquest compte ja té Microsoft vinculat: ja pots entrar amb el botó de Microsoft.";
+    case "auth/credential-already-in-use":
+    case "auth/email-already-in-use":
+    case "auth/account-exists-with-different-credential":
+      return "Aquest compte de Microsoft ja està associat a un altre usuari de la plataforma. Demana a l'equip de Digitalització que elimini l'usuari de Microsoft a la consola de Firebase (Authentication > Users) i torna-ho a provar.";
+    case "auth/operation-not-allowed":
+    case "auth/configuration-not-found":
+      return "L'inici de sessió amb Microsoft encara no està activat a la consola de Firebase (Authentication > Sign-in method > Microsoft).";
+    case "auth/requires-recent-login":
+      return "Per seguretat, tanca la sessió, torna a entrar i prova de nou de vincular Microsoft.";
+    default:
+      return fallback || "No s'ha pogut vincular el compte de Microsoft.";
+  }
+}

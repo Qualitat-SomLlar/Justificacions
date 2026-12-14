@@ -7,13 +7,14 @@ import {
   OAuthProvider,
   GoogleAuthProvider,
   signInWithPopup,
+  linkWithPopup,
   linkWithCredential,
   signOut as fbSignOut,
   onAuthStateChanged
 } from "firebase/auth";
 import { waitForPendingWrites } from "firebase/firestore";
 import { auth, db, googleProvider, microsoftProvider, MICROSOFT_LOGIN_ENABLED } from "./firebase";
-import { AccountLike, checkAccount, LoginProvider, loginErrorMessage } from "./access";
+import { AccountLike, checkAccount, hasProvider, LoginProvider, linkMicrosoftErrorMessage, loginErrorMessage } from "./access";
 import { ShieldCheck, AlertCircle, UserCheck } from "lucide-react";
 
 interface AuthContextType {
@@ -25,6 +26,10 @@ interface AuthContextType {
   loginAsDemo: () => void;
   logout: () => Promise<void>;
   clearError: () => void;
+  /** Whether the signed-in account can still link Microsoft (configured, real account, not linked yet) */
+  canLinkMicrosoft: boolean;
+  /** Links Microsoft to the signed-in account; resolves with the outcome to show (null = cancelled) */
+  linkMicrosoft: () => Promise<{ ok: boolean; message: string } | null>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -33,7 +38,7 @@ const notAllowedMessage = (email: string) =>
   `El compte "${email || "sense correu"}" no té permís d'accés. Aquesta plataforma està restringida als comptes corporatius @somllar.cat i @prohabitatge.org.`;
 
 const noEmailMessage = (email: string) =>
-  `El compte "${email}" no ha compartit el correu amb l'inici de sessió i la base de dades no el pot autoritzar. Entra amb el botó de Google o demana a l'equip de Digitalització que revisi el compte a la consola de Firebase.`;
+  `El compte "${email}" no ha compartit el correu amb l'inici de sessió i la base de dades no el pot autoritzar. Entra amb el botó de Google i, un cop dins, fes servir «Vincular compte Microsoft» a la barra superior. Si no tens accés amb Google, demana a l'equip de Digitalització que revisi el compte.`;
 
 /** Null when the account may enter; otherwise the message to show. */
 const refusalOf = (user: AccountLike): string | null => {
@@ -51,6 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  // Bumped after linking a provider: Firebase updates the same user object in place
+  const [, setProvidersVersion] = useState(0);
 
   useEffect(() => {
     // Check local session for demo user
@@ -103,6 +110,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const refusal = refusalOf(result.user);
       if (refusal) {
         pendingLink.current = null;
+        // A Microsoft sign-in without e-mail creates an empty Firebase user that would then block
+        // linking that Microsoft account to the person's real account: remove it right away.
+        if (!result.user.email && provider === "microsoft") {
+          await result.user.delete().catch(e => console.warn("No s'ha pogut eliminar l'usuari sense correu:", e));
+        }
         await fbSignOut(auth);
         setUser(null);
         setError(refusal);
@@ -191,6 +203,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearError = () => setError(null);
 
+  const canLinkMicrosoft =
+    MICROSOFT_LOGIN_ENABLED && !!auth?.currentUser && !!user && user.providerId !== "demo" && !hasProvider(user, "microsoft.com");
+
+  const linkMicrosoft = async (): Promise<{ ok: boolean; message: string } | null> => {
+    const current = auth?.currentUser;
+    if (!current) return { ok: false, message: "Cal haver iniciat la sessió per vincular Microsoft." };
+    try {
+      await linkWithPopup(current, microsoftProvider);
+      setProvidersVersion(v => v + 1);
+      return { ok: true, message: "Compte de Microsoft vinculat. A partir d'ara també pots entrar amb el botó de Microsoft." };
+    } catch (err: any) {
+      console.error("Error en vincular Microsoft:", err);
+      if (err?.code === "auth/provider-already-linked") setProvidersVersion(v => v + 1);
+      const message = linkMicrosoftErrorMessage(err?.code, err?.message);
+      return message ? { ok: err?.code === "auth/provider-already-linked", message } : null;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -202,6 +232,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginAsDemo,
         logout,
         clearError,
+        canLinkMicrosoft,
+        linkMicrosoft,
       }}
     >
       {loading ? (
