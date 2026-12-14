@@ -1,9 +1,10 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost } from "./types";
+import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost, CampCorregible } from "./types";
 import { netejaLinies } from "./pressupost_linies";
 import { aplicarAjustA3, findDesquadresDocument, planAjustosA3 } from "./factures";
+import { corregirDespesa, desferCorreccio, despesaSegonsA3, reaplicarCorreccio, resumCorreccio } from "./correccions";
 import { parseA3Excel, cleanStr } from "./parser";
 import { exportJustificacionsExcel } from "./exporter";
 import seedData from "./seed_data.json";
@@ -94,6 +95,10 @@ interface JustificacionsContextType {
     resum: { fitxer: string; sobreescrites: number; noves: number; avisos: string }
   ) => number;
   bulkResetImputacions: (despesaIds: string[], comentaris?: string) => void;
+  /** Corrects fields of a despesa by hand (kept when A3 is uploaded again); false when it was not saved */
+  corregirDespesa: (despesaId: string, valors: Partial<Record<CampCorregible, string | number>>, motiu: string) => boolean;
+  /** Back to the A3 values of a corrected despesa; false when it was not saved */
+  desferCorreccioDespesa: (despesaId: string) => boolean;
   /** Adds the cents that make the A3 documents of these despeses add up to their «Total document»; returns how many documents */
   quadrarDesquadresA3: (despesaIds: string[]) => number;
   bulkDeleteDespeses: (despesaIds: string[], comentaris?: string) => void;
@@ -707,7 +712,9 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       );
     }
     // Stored despeses with a misspelt partida are matched with the catalog spelling the parser now uses
-    const existingCanonical = despeses.map(d => {
+    // Compared with A3 as it was: corrections and cents adjustments made in the app are not A3 changes
+    const existingCanonical = despeses.map(d0 => {
+      const d = d0.correccio || d0.ajust_a3 ? despesaSegonsA3(d0) : d0;
       const partida_id = canonicalPartidaId(d.partida_id, partides);
       return partida_id === d.partida_id ? d : { ...d, partida_id };
     });
@@ -738,7 +745,10 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       const prev = existingMap.get(parsed.id);
       // A cents adjustment made in the app stays while A3 still has the same mismatch
       const ajust = prev?.ajust_a3;
-      const d = ajust && desquadresNous.get(parsed.id)?.diferencia === Math.round(-ajust * 100) / 100 ? aplicarAjustA3(parsed, ajust) : parsed;
+      const ajustat = ajust && desquadresNous.get(parsed.id)?.diferencia === Math.round(-ajust * 100) / 100 ? aplicarAjustA3(parsed, ajust) : parsed;
+      // Corrections made by hand in the app win over A3; if A3 changed a corrected field, flag it for review
+      const reaplicada = prev?.correccio ? reaplicarCorreccio(ajustat, prev.correccio) : null;
+      const d = reaplicada ? { ...reaplicada.despesa, modificat_a3: ajustat.modificat_a3 || reaplicada.canviA3 } : ajustat;
       if (prev) {
         // Imputations are amounts of the cost total: recalculate them when it changes
         if (Math.abs(importImputable(prev) - importImputable(d)) > 0.005) {
@@ -930,6 +940,46 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       `Fitxer: ${resum.fitxer}. ${resum.noves} factures sense imputació prèvia i ${resum.sobreescrites} amb imputacions substituïdes; ${newImps.length} imputacions a projectes.${resum.avisos ? ` ${resum.avisos}` : ""}`
     );
     return canvis.length;
+  };
+
+  /** Saves a despesa changed by hand, recalculating its imputed amounts if the cost total changed */
+  const desarDespesaCorregida = (prev: Despesa, next: Despesa, titol: string, detall: string, motiu?: string): boolean => {
+    const changedTotals = new Map<string, number>();
+    if (Math.abs(importImputable(prev) - importImputable(next)) > 0.005) changedTotals.set(next.id, importImputable(next));
+    commit({
+      despeses: despeses.map(d => (d.id === next.id ? next : d)),
+      imputacions: recalcImputacionsForTotals(imputacions, changedTotals, new Date().toISOString()),
+    });
+    if (refusedRef.current) return false;
+    recordLog("imputacio", titol, `${detall}${changedTotals.size ? " Els imports imputats s'han recalculat amb el nou cost total." : ""}`, { despesa_id: next.id, comentaris: motiu });
+    return true;
+  };
+
+  const corregirDespesaAction = (despesaId: string, valors: Partial<Record<CampCorregible, string | number>>, motiu: string): boolean => {
+    const prev = despeses.find(d => d.id === despesaId);
+    if (!prev) return false;
+    const next = corregirDespesa(prev, valors, { usuari: currentUserEmail(), data: new Date().toISOString(), motiu: motiu.trim() || undefined });
+    const abans = new Set(resumCorreccio(prev.correccio));
+    const canvis = resumCorreccio(next.correccio).filter(t => !abans.has(t));
+    return desarDespesaCorregida(
+      prev,
+      next,
+      `Correcció manual de despesa: ${prev.ndoc_a3}`,
+      `Proveïdor: ${prev.proveidor || "-"}. ${canvis.length ? `Canvis: ${canvis.join("; ")}.` : "Camps tornats al valor d'A3."} Cost total: ${prev.cost_total.toFixed(2)} € → ${next.cost_total.toFixed(2)} €.`,
+      motiu.trim() || undefined
+    );
+  };
+
+  const desferCorreccioDespesa = (despesaId: string): boolean => {
+    const prev = despeses.find(d => d.id === despesaId);
+    if (!prev?.correccio) return false;
+    const next = desferCorreccio(prev);
+    return desarDespesaCorregida(
+      prev,
+      next,
+      `Correcció desfeta: ${prev.ndoc_a3}`,
+      `S'han recuperat els valors d'A3 (${resumCorreccio(prev.correccio).join("; ")}).`
+    );
   };
 
   const quadrarDesquadresA3 = (despesaIds: string[]): number => {
@@ -1385,6 +1435,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         importImputacionsTreball,
         bulkResetImputacions,
         quadrarDesquadresA3,
+        corregirDespesa: corregirDespesaAction,
+        desferCorreccioDespesa,
         bulkDeleteDespeses,
         addManualLog,
         updateLogComentari,
