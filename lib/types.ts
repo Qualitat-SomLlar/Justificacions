@@ -48,7 +48,25 @@ export interface Projecte {
   area: string;
   dates_text: string;
   pressupost_total?: number;
+  /** Budget committed with the funder, by category, to compare with what is imputed */
+  pressupost_linies?: LiniaPressupost[];
   actiu: boolean;
+}
+
+/** A budget category committed with the funder (e.g. «Lloguers d'espais») and the partides it covers. */
+export interface LiniaPressupost {
+  id: string;
+  nom: string;
+  /** Heading the category belongs to (e.g. «Despeses directes») */
+  grup?: string;
+  /** Amount committed with the funder */
+  pressupost: number;
+  /** Partides (DD_...) whose imputations to the project count for this category */
+  partides: string[];
+  /** Also justified with sources outside the app (e.g. personal, from the RRHH workbook) */
+  altres_fonts?: boolean;
+  /** Amount justified outside the app, typed in by hand */
+  import_altres?: number;
 }
 
 export interface Partida {

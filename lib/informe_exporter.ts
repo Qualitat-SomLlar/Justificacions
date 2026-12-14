@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { InformeProjecte } from "./informes";
 import { formatDateCa, formatPeriode } from "./periode";
+import { comparativaPressupost } from "./pressupost_linies";
 
 /** Numeric cells of the given columns, from a given row to the end of the sheet, get an Excel format. */
 function formatColumns(ws: XLSX.WorkSheet, fromRow: number, cols: number[], format: string) {
@@ -97,6 +98,24 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
   formatColumns(wsFactures, 1, [7, 9], "#,##0.00");
   formatColumns(wsFactures, 1, [8], "0.00%");
   XLSX.utils.book_append_sheet(wb, wsFactures, "Factures");
+
+  // Budget committed with the funder, by category
+  if (projecte.pressupost_linies?.length) {
+    const comp = comparativaPressupost(projecte.pressupost_linies, new Map(perPartida.map(p => [p.partida_id, p.total])));
+    const prows: (string | number)[][] = [
+      ["GRUP", "CATEGORIA", "PARTIDES", "COMPROMÈS", "IMPUTAT A LA WEB", "FORA DE LA WEB", "TOTAL JUSTIFICAT", "DESVIACIÓ", "% EXECUCIÓ"],
+      ...comp.files.map(x => [x.linia.grup || "", x.linia.nom, x.linia.partides.join(", "), x.linia.pressupost, x.imputat, x.altres, x.total, x.desviacio, x.pct === null ? "" : x.pct / 100]),
+      ["", "TOTAL", "", comp.pressupost, comp.imputat, comp.altres, comp.total, comp.desviacio, comp.pressupost ? comp.total / comp.pressupost : ""],
+    ];
+    if (comp.senseLinia.length) {
+      prows.push([], ["Imputat en partides fora de les categories"], ...comp.senseLinia.map(x => ["", "", x.partida_id, "", x.imputat]));
+    }
+    const wsP = XLSX.utils.aoa_to_sheet(prows);
+    wsP["!cols"] = [{ wch: 22 }, { wch: 44 }, { wch: 44 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 11 }];
+    formatColumns(wsP, 1, [3, 4, 5, 6, 7], "#,##0.00");
+    formatColumns(wsP, 1, [8], "0.00%");
+    XLSX.utils.book_append_sheet(wb, wsP, "Pressupost");
+  }
 
   return new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
 }
