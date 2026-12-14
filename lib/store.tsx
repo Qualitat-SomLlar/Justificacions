@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry } from "./types";
+import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost } from "./types";
+import { netejaLinies } from "./pressupost_linies";
 import { parseA3Excel, cleanStr } from "./parser";
 import { exportJustificacionsExcel } from "./exporter";
 import seedData from "./seed_data.json";
@@ -95,6 +96,8 @@ interface JustificacionsContextType {
   bulkDeleteDespeses: (despesaIds: string[], comentaris?: string) => void;
   addProjecte: (p: Omit<Projecte, "id">) => boolean;
   updateProjecte: (p: Projecte) => void;
+  /** Replaces the budget lines of the given projects; returns how many projects were saved (0 = refused) */
+  setPressupostos: (assignacions: { projecte_id: string; linies: LiniaPressupost[] }[], origen: string) => number;
   deleteProjecte: (id: string) => void;
   setProjecteActiu: (id: string, actiu: boolean) => void;
   /** Updates/creates projects so the catalog follows the justification Excel */
@@ -1039,6 +1042,35 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     );
   };
 
+  const setPressupostos = (assignacions: { projecte_id: string; linies: LiniaPressupost[] }[], origen: string): number => {
+    const byId = new Map(assignacions.map(a => [a.projecte_id, netejaLinies(a.linies)]));
+    const canviats = projectes.filter(p => byId.has(p.id));
+    if (canviats.length === 0) return 0;
+    commit({
+      projectes: projectes.map(p => {
+        if (!byId.has(p.id)) return p;
+        const linies = byId.get(p.id)!;
+        const { pressupost_linies: _old, ...rest } = p;
+        return linies.length > 0 ? { ...rest, pressupost_linies: linies } : rest;
+      }),
+    });
+    if (refusedRef.current) return 0;
+    const detall = canviats
+      .map(p => {
+        const l = byId.get(p.id)!;
+        const total = l.reduce((s, x) => s + x.pressupost, 0);
+        return `${p.codi}: ${l.length} línies (${total.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €)`;
+      })
+      .join("; ");
+    recordLog(
+      "projecte",
+      canviats.length === 1 ? `Pressupost per línies: ${canviats[0].codi}` : `Pressupostos per línies (${canviats.length} projectes)`,
+      `${origen}. ${detall}`,
+      canviats.length === 1 ? { projecte_id: canviats[0].id } : undefined
+    );
+    return canviats.length;
+  };
+
   /**
    * Brings the project catalog in line with the justification Excel: updates the paired projects
    * (their ID does not change, so imputations stay with them) and creates the missing ones.
@@ -1299,6 +1331,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         saveImputacions,
         addProjecte,
         updateProjecte,
+        setPressupostos,
         deleteProjecte,
         setProjecteActiu,
         sincronitzarProjectes,

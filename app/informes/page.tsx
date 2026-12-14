@@ -3,13 +3,16 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ClipboardList, Download, Loader2 } from "lucide-react";
+import { AlertTriangle, ClipboardList, Download, FileSpreadsheet, Loader2, Pencil } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import { buildInformeProjecte, foraPeriodePerProjecte } from "@/lib/informes";
 import { exportInformeProjecteExcel } from "@/lib/informe_exporter";
 import { formatDateCa, formatPeriode } from "@/lib/periode";
 import { Execucio } from "@/lib/pressupost";
 import { compareText } from "@/lib/sort";
+import { comparativaPressupost } from "@/lib/pressupost_linies";
+import PressupostEditorModal from "@/components/PressupostEditorModal";
+import ImportPressupostosModal from "@/components/ImportPressupostosModal";
 
 const fmtEur = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtPct = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -29,6 +32,8 @@ function InformesContent() {
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [nomesForaPeriode, setNomesForaPeriode] = useState(false);
+  const [editingPressupost, setEditingPressupost] = useState(false);
+  const [importingPressupostos, setImportingPressupostos] = useState(false);
 
   // Projects with imputations (any state) plus the active ones; the rest have nothing to report
   const imputedIds = useMemo(() => new Set(imputacions.map(i => i.projecte_id)), [imputacions]);
@@ -54,6 +59,11 @@ function InformesContent() {
     () => (projecte ? buildInformeProjecte(projecte, despeses, imputacions, partides) : null),
     [projecte, despeses, imputacions, partides]
   );
+
+  const comparativa = useMemo(() => {
+    if (!informe || !informe.projecte.pressupost_linies?.length) return null;
+    return comparativaPressupost(informe.projecte.pressupost_linies, new Map(informe.perPartida.map(p => [p.partida_id, p.total])));
+  }, [informe]);
 
   const files = informe ? (nomesForaPeriode ? informe.files.filter(f => f.foraPeriode) : informe.files) : [];
 
@@ -175,6 +185,7 @@ function InformesContent() {
                   <p className="text-2xl font-black text-slate-300">&mdash;</p>
                   <p className="text-xs text-slate-500">
                     Defineix-lo a <Link href="/projectes" className="font-semibold text-emerald-700 hover:underline">Projectes</Link>
+                    {comparativa && <span className="block">Compromès amb el finançador: {fmtEur(comparativa.pressupost)} €</span>}
                   </p>
                 </>
               ) : (
@@ -218,6 +229,96 @@ function InformesContent() {
                   : "El projecte no té un període vàlid (dd/mm/aaaa-dd/mm/aaaa)"}
               </p>
             </div>
+          </div>
+
+          {/* Budget committed with the funder, by category */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Pressupost compromès amb el finançador</h2>
+                <p className="text-xs text-slate-500">Per categoria del pressupost: compromès, imputat a la web, justificat fora i desviació.</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setImportingPressupostos(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Importar de l&apos;Excel</span>
+                </button>
+                <button onClick={() => setEditingPressupost(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{comparativa ? "Editar" : "Definir"}</span>
+                </button>
+              </div>
+            </div>
+            {!comparativa ? (
+              <p className="text-sm text-slate-400">
+                Aquest projecte encara no té el pressupost per categories. Defineix-lo o importa&apos;l de les pestanyes de projecte de l&apos;Excel de treball.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-slate-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="pb-2 pr-3">Categoria</th>
+                      <th className="pb-2 pr-3 text-right">Compromès</th>
+                      <th className="pb-2 pr-3 text-right">Imputat a la web</th>
+                      <th className="pb-2 pr-3 text-right">Fora de la web</th>
+                      <th className="pb-2 pr-3 text-right">Total justificat</th>
+                      <th className="pb-2 pr-3 text-right">Desviació</th>
+                      <th className="pb-2 text-right">% exec.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {comparativa.files.map((f, i) => {
+                      const nouGrup = f.linia.grup && f.linia.grup !== comparativa.files[i - 1]?.linia.grup;
+                      const pctClass = f.pct === null ? "text-slate-400" : f.pct > 100 ? "text-rose-600" : f.pct >= 90 ? "text-amber-600" : "text-slate-700";
+                      return (
+                        <React.Fragment key={f.linia.id}>
+                          {nouGrup && (
+                            <tr className="bg-slate-50">
+                              <td colSpan={7} className="py-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{f.linia.grup}</td>
+                            </tr>
+                          )}
+                          <tr>
+                            <td className="py-2 pr-3">
+                              <span className="font-semibold text-slate-800">{f.linia.nom}</span>
+                              <span className="block text-[10px] text-slate-500">
+                                {f.linia.partides.length > 0 ? f.linia.partides.join(", ") : f.linia.altres_fonts ? "Fora de la web (RRHH o altres)" : "Sense partides assignades"}
+                              </span>
+                              {f.partidesRepetides.length > 0 && (
+                                <span className="block text-[10px] font-semibold text-amber-700">Ja comptades en una línia anterior: {f.partidesRepetides.join(", ")}</span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-700">{fmtEur(f.linia.pressupost)} €</td>
+                            <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-700">{fmtEur(f.imputat)} €</td>
+                            <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-500">{f.altres ? `${fmtEur(f.altres)} €` : "—"}</td>
+                            <td className="py-2 pr-3 text-right whitespace-nowrap font-bold text-slate-900">{fmtEur(f.total)} €</td>
+                            <td className={`py-2 pr-3 text-right whitespace-nowrap font-semibold ${f.desviacio > 0 ? "text-rose-600" : "text-slate-600"}`}>{fmtEur(f.desviacio)} €</td>
+                            <td className={`py-2 text-right whitespace-nowrap font-semibold ${pctClass}`}>{f.pct === null ? "—" : `${fmtPct(f.pct)}%`}</td>
+                          </tr>
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 font-black text-slate-900 whitespace-nowrap">
+                      <td className="pt-2">Total</td>
+                      <td className="pt-2 text-right">{fmtEur(comparativa.pressupost)} €</td>
+                      <td className="pt-2 text-right">{fmtEur(comparativa.imputat)} €</td>
+                      <td className="pt-2 text-right">{fmtEur(comparativa.altres)} €</td>
+                      <td className="pt-2 text-right">{fmtEur(comparativa.total)} €</td>
+                      <td className={`pt-2 text-right ${comparativa.desviacio > 0 ? "text-rose-600" : ""}`}>{fmtEur(comparativa.desviacio)} €</td>
+                      <td className="pt-2 text-right">{comparativa.pressupost ? `${fmtPct((comparativa.total / comparativa.pressupost) * 100)}%` : "—"}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+                {comparativa.senseLinia.length > 0 && (
+                  <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    <span className="font-semibold">Imputat en partides que no són a cap categoria del pressupost:</span>{" "}
+                    {comparativa.senseLinia.map(s => `${s.partida_id} (${fmtEur(s.imputat)} €)`).join("; ")}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Per partida */}
@@ -321,6 +422,8 @@ function InformesContent() {
           </div>
         </>
       )}
+      {editingPressupost && projecte && <PressupostEditorModal projecte={projecte} onClose={() => setEditingPressupost(false)} />}
+      {importingPressupostos && <ImportPressupostosModal onClose={() => setImportingPressupostos(false)} />}
     </div>
   );
 }
