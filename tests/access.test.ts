@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountEmail, isAllowedEmail, loginErrorMessage } from "@/lib/access";
+import { accountEmail, checkAccount, isAllowedEmail, loginErrorMessage } from "@/lib/access";
 
 describe("isAllowedEmail", () => {
   it("accepts the corporate domains and the listed addresses, in any case", () => {
@@ -23,6 +23,21 @@ describe("accountEmail", () => {
     expect(accountEmail({ email: null, providerData: [{ email: null }, { email: "B@prohabitatge.org" }] })).toBe("b@prohabitatge.org");
     expect(accountEmail({ email: null, providerData: [] })).toBe("");
     expect(accountEmail(null)).toBe("");
+  });
+});
+
+describe("checkAccount", () => {
+  it("lets in corporate accounts with the e-mail on the user", () => {
+    expect(checkAccount({ email: "a@somllar.cat" })).toEqual({ ok: true });
+  });
+
+  it("turns away other domains", () => {
+    expect(checkAccount({ email: "a@outlook.com" })).toEqual({ ok: false, email: "a@outlook.com", motiu: "domini" });
+  });
+
+  it("turns away accounts whose e-mail is only in the provider data (the Firestore rules can't see it)", () => {
+    expect(checkAccount({ email: null, providerData: [{ email: "b@prohabitatge.org" }] }))
+      .toEqual({ ok: false, email: "b@prohabitatge.org", motiu: "sense_correu" });
   });
 });
 

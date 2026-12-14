@@ -30,6 +30,7 @@ import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
 import ImportModal from "@/components/ImportModal";
 import ImportImputacionsModal from "@/components/ImportImputacionsModal";
+import { desquadreOf, findFacturesRepartides } from "@/lib/factures";
 import {
   BulkPartidaModal,
   BulkImputarModal,
@@ -85,6 +86,38 @@ function DespesesContent() {
     bulkResetImputacions,
     bulkDeleteDespeses
   } = useJustificacions();
+
+  // Invoices split across several partides: the whole invoice, to justify each part with its total
+  const repartides = useMemo(() => findFacturesRepartides(despeses), [despeses]);
+
+  /** Warnings shown under the document number in both views */
+  const avisosFactura = (d: Despesa) => {
+    const desquadre = desquadreOf(d);
+    const repartida = repartides.get(d.id);
+    if (!desquadre && !repartida) return null;
+    return (
+      <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
+        {desquadre !== 0 && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold whitespace-nowrap"
+            title={`Imputada al 100%, però els imports sumen ${fmtEur(d.import_total)} € i el cost total és ${fmtEur(d.cost_total)} €. Torna a desar la imputació per quadrar-la.`}
+          >
+            Desquadre {desquadre > 0 ? "+" : ""}{fmtEur(desquadre)} €
+          </span>
+        )}
+        {repartida && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold leading-tight"
+            title={`Factura repartida en ${repartida.parts.length} partides:\n${repartida.parts.map(p => `${p.partida_id}: ${fmtEur(p.cost_total)} €`).join("\n")}`}
+          >
+            <span className="whitespace-nowrap">Fra. completa {fmtEur(repartida.cost_total)} €</span>
+            <br />
+            <span className="whitespace-nowrap font-semibold">Repartida en {repartida.parts.length} partides</span>
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedProjecte, setSelectedProjecte] = useState("tots");
@@ -263,6 +296,8 @@ function DespesesContent() {
       if (selectedEstat === "completada" && d.estat !== "completada") return false;
       if (selectedEstat === "excedida" && d.estat !== "excedida") return false;
       if (selectedEstat === "modificada" && !d.modificat_a3) return false;
+      if (selectedEstat === "desquadre" && desquadreOf(d) === 0) return false;
+      if (selectedEstat === "repartida" && !repartides.has(d.id)) return false;
 
       if (selectedPis !== "tots" && d.pis !== selectedPis) {
         return false;
@@ -270,7 +305,7 @@ function DespesesContent() {
 
       return true;
     });
-  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap]);
+  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap, repartides]);
 
   // Group filtered despeses by Partida (for "Per Partides" view)
   const despesesByPartida = useMemo(() => {
@@ -646,6 +681,8 @@ function DespesesContent() {
               <option value="completada">Completada (100%)</option>
               <option value="excedida">⚠️ Excedida (&gt;100%)</option>
               <option value="modificada">Modificada a l'A3</option>
+              <option value="desquadre">Desquadre de cèntims (100%)</option>
+              <option value="repartida">Factura repartida en diverses partides</option>
             </select>
           </div>
 
@@ -843,6 +880,7 @@ function DespesesContent() {
                         <th className="py-2.5 px-4 text-right">
                           {selectedProjecte !== "tots" ? `Imputat a ${projecteLabel}` : "Total Imputat"}
                         </th>
+                        <th className="py-2.5 px-4 text-right">% Imputat Factura</th>
                         <th className="py-2.5 px-4 text-center">Estat Factura</th>
                         <th className="py-2.5 px-4 text-center">Acció</th>
                       </tr>
@@ -873,6 +911,7 @@ function DespesesContent() {
                                 Modificat A3
                               </span>
                             )}
+                            {avisosFactura(d)}
                           </td>
                           <td className="py-3 px-4 text-slate-600 whitespace-nowrap text-xs">
                             {d.data_emissio || "-"}
@@ -905,6 +944,9 @@ function DespesesContent() {
                               {fmtPct(d.projPercent)} %
                             </div>
                           </td>
+                          <td className="py-3 px-4 text-right font-bold text-slate-900 whitespace-nowrap" title={`${fmtEur(d.import_total)} € de ${fmtEur(d.cost_total)} € de cost total`}>
+                            {fmtPct(d.percentatge_total)} %
+                          </td>
                           <td className="py-3 px-4 text-center">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                               d.estat === "completada"
@@ -916,7 +958,7 @@ function DespesesContent() {
                                 : "bg-amber-100 text-amber-800"
                             }`}>
                               {d.estat === "completada" && "100% Imputada"}
-                              {d.estat === "parcial" && "Imputació Parcial"}
+                              {d.estat === "parcial" && `Imputació Parcial (${fmtPct(d.percentatge_total)}%)`}
                               {d.estat === "pendent" && "Pendent (0%)"}
                               {d.estat === "excedida" && "⚠️ >100% Excedida"}
                             </span>
@@ -1079,6 +1121,7 @@ function DespesesContent() {
                           Modificat A3
                         </span>
                       )}
+                      {avisosFactura(despesa)}
                     </td>
 
                     <td className="py-3 px-4 max-w-xs">

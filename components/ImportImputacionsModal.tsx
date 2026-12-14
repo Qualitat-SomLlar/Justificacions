@@ -110,10 +110,16 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
       pla.senseProjecte.length ? `${pla.senseProjecte.length} files només tenien projectes sense correspondència.` : "",
       stats.excedides.length ? `${stats.excedides.length} factures queden per sobre del 100%.` : "",
     ].filter(Boolean).join(" ");
-    importImputacionsTreball(
+    const desades = importImputacionsTreball(
       stats.aplicar.map(c => ({ despesa_id: c.despesa.id, allocations: c.allocations })),
       { fitxer: fileName, noves: stats.noves.length, sobreescrites: stats.sobreescriu.length, avisos }
     );
+    if (desades === 0) {
+      // Keep the file loaded so the person can try again
+      setError("No s'ha desat cap canvi: l'aplicatiu està en mode només de consulta, té un altre exercici carregat o hi ha un canvi pendent. Torna-ho a provar d'aquí a un moment.");
+      return;
+    }
+    setError(null);
     setDone(`S'han desat les imputacions de ${stats.aplicar.length} factures (${stats.noves.length} noves i ${stats.sobreescriu.length} substituïdes). Queda registrat a l'Historial de Canvis.`);
     setFitxer(null);
   };
