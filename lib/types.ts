@@ -24,6 +24,8 @@ export interface Despesa {
   total_document_a3?: number;
   /** Cents added in the app (to the IVA) so the document adds up to the A3 «Total document» */
   ajust_a3?: number;
+  /** Fields corrected by hand in the app (kept when A3 is uploaded again) */
+  correccio?: CorreccioDespesa;
   partida_id: string;
   partida_nom?: string;
   modificat_a3?: boolean;
@@ -31,6 +33,20 @@ export interface Despesa {
   estat: 'pendent' | 'parcial' | 'completada' | 'excedida';
   percentatge_total: number;
   import_total: number;
+}
+
+export type CampCorregible =
+  | "proveidor" | "cif" | "factura" | "data_emissio" | "descripcio_linia"
+  | "compte_despesa" | "descripcio_compte" | "pis" | "base_imposable" | "iva" | "irpf";
+
+export interface CorreccioDespesa {
+  /** Corrected value of each field */
+  valors: Partial<Record<CampCorregible, string | number>>;
+  /** Value of the same fields in A3 */
+  originals: Partial<Record<CampCorregible, string | number>>;
+  usuari?: string;
+  data: string;
+  motiu?: string;
 }
 
 export interface Imputacio {

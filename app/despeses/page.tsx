@@ -29,6 +29,8 @@ import { useJustificacions } from "@/lib/store";
 import { Despesa, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
+import EditDespesaModal from "@/components/EditDespesaModal";
+import { resumCorreccio } from "@/lib/correccions";
 import ImportModal from "@/components/ImportModal";
 import ImportImputacionsModal from "@/components/ImportImputacionsModal";
 import { desquadreOf, findDesquadresDocument, findFacturesRepartides } from "@/lib/factures";
@@ -101,7 +103,7 @@ function DespesesContent() {
     const desquadre = desquadreOf(d);
     const repartida = repartides.get(d.id);
     const desquadreDoc = desquadresDocument.get(d.id);
-    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3) return null;
+    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3 && !d.correccio) return null;
     return (
       <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
         {desquadre !== 0 && (
@@ -118,6 +120,14 @@ function DespesesContent() {
             title={`Les línies del document A3 sumen ${fmtEur(desquadreDoc.total_linies)} € (base + IVA − IRPF) i el total del document és ${fmtEur(desquadreDoc.total_document)} €.`}
           >
             Desquadre A3 {desquadreDoc.diferencia > 0 ? "+" : ""}{fmtEur(desquadreDoc.diferencia)} €
+          </span>
+        )}
+        {d.correccio && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold whitespace-nowrap"
+            title={`Corregida a la web${d.correccio.motiu ? ` (${d.correccio.motiu})` : ""}:\n${resumCorreccio(d.correccio).join("\n")}`}
+          >
+            Corregida a la web
           </span>
         )}
         {d.ajust_a3 ? (
@@ -162,6 +172,7 @@ function DespesesContent() {
 
   // Selection & Bulk Action States
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [editingDespesa, setEditingDespesa] = useState<Despesa | null>(null);
   const [isBulkPartidaOpen, setIsBulkPartidaOpen] = useState(false);
   const [isBulkImputarOpen, setIsBulkImputarOpen] = useState(false);
   const [isBulkResetOpen, setIsBulkResetOpen] = useState(false);
@@ -321,6 +332,7 @@ function DespesesContent() {
       if (selectedEstat === "excedida" && d.estat !== "excedida") return false;
       if (selectedEstat === "modificada" && !d.modificat_a3) return false;
       if (selectedEstat === "desquadre" && !teDesquadre(d)) return false;
+      if (selectedEstat === "corregida" && !d.correccio) return false;
       if (selectedEstat === "repartida" && !repartides.has(d.id)) return false;
 
       if (selectedPis !== "tots" && d.pis !== selectedPis) {
@@ -717,6 +729,7 @@ function DespesesContent() {
               <option value="excedida">⚠️ Excedida (&gt;100%)</option>
               <option value="modificada">Modificada a l'A3</option>
               <option value="desquadre">Desquadre de cèntims</option>
+              <option value="corregida">Corregides a la web</option>
               <option value="repartida">Factura repartida en diverses partides</option>
             </select>
           </div>
@@ -1006,6 +1019,13 @@ function DespesesContent() {
                               <Edit className="w-3 h-3" />
                               <span>Imputar</span>
                             </button>
+                            <button
+                              onClick={() => setEditingDespesa(d)}
+                              className="block mx-auto mt-1 text-[11px] font-semibold text-slate-500 hover:text-violet-700 hover:underline"
+                              title="Corregir imports, compte, IVA o altres dades de la despesa"
+                            >
+                              Corregir
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -1239,6 +1259,13 @@ function DespesesContent() {
                       >
                         Imputar
                       </button>
+                      <button
+                        onClick={() => setEditingDespesa(despesa)}
+                        className="block mx-auto mt-1 text-[11px] font-semibold text-slate-500 hover:text-violet-700 hover:underline"
+                        title="Corregir imports, compte, IVA o altres dades de la despesa"
+                      >
+                        Corregir
+                      </button>
                     </td>
 
                   </tr>
@@ -1408,6 +1435,13 @@ function DespesesContent() {
         onClose={() => setIsBulkDeleteOpen(false)}
         onConfirm={handleBulkDeleteConfirm}
       />
+
+      {editingDespesa && (
+        <EditDespesaModal
+          despesa={despeses.find(x => x.id === editingDespesa.id) || editingDespesa}
+          onClose={() => setEditingDespesa(null)}
+        />
+      )}
 
       {selectedDespesa && (
         <ImputacioModal
