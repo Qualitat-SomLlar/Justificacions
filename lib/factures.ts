@@ -14,8 +14,8 @@ export function desquadreOf(d: Pick<Despesa, "cost_total" | "percentatge_total" 
 }
 
 export interface FacturaRepartida {
-  /** Partides of the invoice, with the cost each one carries */
-  parts: { despesa_id: string; partida_id: string; cost_total: number; total_factura: number }[];
+  /** One entry per partida of the invoice, with the cost it carries (several lines of a partida added up) */
+  parts: { partida_id: string; cost_total: number; total_factura: number; despeses: number }[];
   /** Whole invoice, all partides together */
   cost_total: number;
   total_factura: number;
@@ -28,24 +28,34 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Invoices split across several partides (e.g. an IKEA invoice of 1.000 € with 500 € of parament
- * and 500 € of mobiliari): for each despesa of such an invoice, the whole invoice. Despeses of
- * invoices in a single partida are not in the map.
+ * and 500 € of mobiliari): for each despesa of such an invoice, the whole invoice. Only despeses
+ * with an A3 document and an invoice number count: lines without invoice (loan instalments, bank
+ * charges) that share an apunte are not one invoice. Despeses of invoices in a single partida are
+ * not in the map.
  */
 export function findFacturesRepartides(
   despeses: Pick<Despesa, "id" | "ndoc_a3" | "factura" | "partida_id" | "cost_total" | "total_factura">[]
 ): Map<string, FacturaRepartida> {
   const groups = new Map<string, typeof despeses>();
   for (const d of despeses) {
-    if (!cleanStr(d.ndoc_a3)) continue;
+    if (!cleanStr(d.ndoc_a3) || !cleanStr(d.factura) || cleanStr(d.factura) === "0") continue;
     const k = facturaKey(d);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(d);
   }
   const result = new Map<string, FacturaRepartida>();
   for (const list of groups.values()) {
-    if (new Set(list.map(d => d.partida_id)).size < 2) continue;
+    const byPartida = new Map<string, FacturaRepartida["parts"][number]>();
+    for (const d of list) {
+      const part = byPartida.get(d.partida_id) || { partida_id: d.partida_id, cost_total: 0, total_factura: 0, despeses: 0 };
+      part.cost_total = round2(part.cost_total + (d.cost_total || 0));
+      part.total_factura = round2(part.total_factura + (d.total_factura || 0));
+      part.despeses++;
+      byPartida.set(d.partida_id, part);
+    }
+    if (byPartida.size < 2) continue;
     const factura: FacturaRepartida = {
-      parts: list.map(d => ({ despesa_id: d.id, partida_id: d.partida_id, cost_total: d.cost_total || 0, total_factura: d.total_factura || 0 })),
+      parts: Array.from(byPartida.values()),
       cost_total: round2(list.reduce((s, d) => s + (d.cost_total || 0), 0)),
       total_factura: round2(list.reduce((s, d) => s + (d.total_factura || 0), 0)),
     };
