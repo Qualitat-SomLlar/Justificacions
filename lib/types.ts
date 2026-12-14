@@ -20,6 +20,8 @@ export interface Despesa {
   irpf: number;
   cost_total: number;
   total_factura: number;
+  /** «Total document» of A3 (whole document, all its lines): to detect cents mismatches */
+  total_document_a3?: number;
   partida_id: string;
   partida_nom?: string;
   modificat_a3?: boolean;

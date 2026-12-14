@@ -2,15 +2,57 @@ import { cleanStr } from "./parser";
 import { Despesa } from "./types";
 import { importImputable, percentCents } from "./sync_utils";
 
+/** Largest difference still taken as a cents mismatch (bigger ones are other problems) */
+export const MAX_DESQUADRE = 1;
+/** Percentage points around 100% taken as «imputed in full» (99.99%, 100.01%... from rounded percentages) */
+const MARGE_PCT = 0.5;
+
 /**
- * Cents by which the amounts of an invoice imputed at exactly 100% differ from its cost total
- * (imputed - cost, as a signed amount). 0 when they add up, or when the invoice is not at 100%:
- * partial imputations round each amount to the cent, so they can't be checked to the cent.
+ * Cents by which the amounts of an invoice imputed in full differ from its cost total (imputed −
+ * cost, signed). Imputed in full is 100% or a rounded percentage close to it (99.99%, 100.01%,
+ * 3 × 33.33%...), which is where the cents go missing. 0 when they add up, when the invoice is not
+ * imputed in full, or when the difference is more than MAX_DESQUADRE € (not a rounding issue).
  */
 export function desquadreOf(d: Pick<Despesa, "cost_total" | "percentatge_total" | "import_total">): number {
-  if (percentCents(d.percentatge_total || 0) !== 10000) return 0;
+  const pct = d.percentatge_total || 0;
+  if (Math.abs(percentCents(pct) - 10000) > MARGE_PCT * 100) return 0;
   const diff = Math.round(((d.import_total || 0) - importImputable(d)) * 100) / 100;
-  return Math.abs(diff) >= 0.01 ? diff : 0;
+  return Math.abs(diff) >= 0.01 && Math.abs(diff) <= MAX_DESQUADRE ? diff : 0;
+}
+
+export interface DesquadreDocument {
+  /** «Total document» of A3 */
+  total_document: number;
+  /** What the lines of the document add up to (base + IVA − IRPF of all its despeses) */
+  total_linies: number;
+  /** total_linies − total_document */
+  diferencia: number;
+}
+
+/**
+ * A3 documents whose lines (base + IVA − IRPF) don't add up to the «Total document» by a few cents.
+ * Only despeses imported with the A3 document total count; differences above MAX_DESQUADRE € are
+ * left out (lines kept out of the app, such as payroll, not a rounding issue).
+ */
+export function findDesquadresDocument(
+  despeses: Pick<Despesa, "id" | "ndoc_a3" | "total_factura" | "total_document_a3">[]
+): Map<string, DesquadreDocument> {
+  const groups = new Map<string, typeof despeses>();
+  for (const d of despeses) {
+    if (!cleanStr(d.ndoc_a3) || !d.total_document_a3) continue;
+    const k = cleanStr(d.ndoc_a3);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(d);
+  }
+  const result = new Map<string, DesquadreDocument>();
+  for (const list of groups.values()) {
+    const total_document = Math.max(...list.map(d => d.total_document_a3 || 0));
+    const total_linies = round2(list.reduce((s, d) => s + (d.total_factura || 0), 0));
+    const diferencia = round2(total_linies - total_document);
+    if (Math.abs(diferencia) < 0.01 || Math.abs(diferencia) > MAX_DESQUADRE) continue;
+    for (const d of list) result.set(d.id, { total_document, total_linies, diferencia });
+  }
+  return result;
 }
 
 export interface FacturaRepartida {

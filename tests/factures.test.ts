@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desquadreOf, findFacturesRepartides } from "@/lib/factures";
+import { desquadreOf, findDesquadresDocument, findFacturesRepartides } from "@/lib/factures";
 
 describe("desquadreOf", () => {
   it("gives the cents by which an invoice at 100% does not add up to its cost", () => {
@@ -16,6 +16,33 @@ describe("desquadreOf", () => {
 
   it("keeps the sign of credit notes", () => {
     expect(desquadreOf({ cost_total: -50, percentatge_total: 100, import_total: -49.99 })).toBe(0.01);
+  });
+
+  it("detects the cents lost by rounded percentages close to 100% (99.99%, 3 × 33.33%)", () => {
+    expect(desquadreOf({ cost_total: 100, percentatge_total: 99.99, import_total: 99.99 })).toBe(-0.01);
+    expect(desquadreOf({ cost_total: 300, percentatge_total: 100.01, import_total: 300.03 })).toBe(0.03);
+  });
+
+  it("leaves out differences that are not cents (more than 1 €)", () => {
+    expect(desquadreOf({ cost_total: 1000, percentatge_total: 99.8, import_total: 998 })).toBe(0);
+  });
+});
+
+describe("findDesquadresDocument", () => {
+  const d = (id: string, ndoc_a3: string, total_factura: number, total_document_a3?: number) => ({ id, ndoc_a3, total_factura, total_document_a3 });
+
+  it("marks every despesa of an A3 document whose lines miss the document total by cents", () => {
+    const m = findDesquadresDocument([d("a", "2026/1", 60.01, 120), d("b", "2026/1", 59.98, 120), d("c", "2026/2", 50, 50)]);
+    expect(m.get("a")).toEqual({ total_document: 120, total_linies: 119.99, diferencia: -0.01 });
+    expect(m.has("b")).toBe(true);
+    expect(m.has("c")).toBe(false);
+  });
+
+  it("ignores documents without total, large differences and handles credit notes", () => {
+    const m = findDesquadresDocument([d("a", "2026/1", 99.99), d("b", "2026/2", 500, 900), d("c", "2026/3", -20.01, -20)]);
+    expect(m.has("a")).toBe(false);
+    expect(m.has("b")).toBe(false);
+    expect(m.get("c")?.diferencia).toBe(-0.01);
   });
 });
 

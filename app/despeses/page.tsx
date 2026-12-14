@@ -30,7 +30,7 @@ import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
 import ImportModal from "@/components/ImportModal";
 import ImportImputacionsModal from "@/components/ImportImputacionsModal";
-import { desquadreOf, findFacturesRepartides } from "@/lib/factures";
+import { desquadreOf, findDesquadresDocument, findFacturesRepartides } from "@/lib/factures";
 import { compareText, sortPartides, sortProjectes } from "@/lib/sort";
 import {
   BulkPartidaModal,
@@ -90,20 +90,32 @@ function DespesesContent() {
 
   // Invoices split across several partides: the whole invoice, to justify each part with its total
   const repartides = useMemo(() => findFacturesRepartides(despeses), [despeses]);
+  // A3 documents whose lines don't add up to the document total by a few cents
+  const desquadresDocument = useMemo(() => findDesquadresDocument(despeses), [despeses]);
+  const teDesquadre = (d: Despesa) => desquadreOf(d) !== 0 || desquadresDocument.has(d.id);
 
   /** Warnings shown under the document number in both views */
   const avisosFactura = (d: Despesa) => {
     const desquadre = desquadreOf(d);
     const repartida = repartides.get(d.id);
-    if (!desquadre && !repartida) return null;
+    const desquadreDoc = desquadresDocument.get(d.id);
+    if (!desquadre && !repartida && !desquadreDoc) return null;
     return (
       <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
         {desquadre !== 0 && (
           <span
             className="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold whitespace-nowrap"
-            title={`Imputada al 100%, però els imports sumen ${fmtEur(d.import_total)} € i el cost total és ${fmtEur(d.cost_total)} €. Torna a desar la imputació per quadrar-la.`}
+            title={`Imputada al ${fmtPct(d.percentatge_total)}%: els imports sumen ${fmtEur(d.import_total)} € i el cost total és ${fmtEur(d.cost_total)} €. Ajusta els percentatges perquè sumin el 100% i torna a desar la imputació per quadrar-la.`}
           >
-            Desquadre {desquadre > 0 ? "+" : ""}{fmtEur(desquadre)} €
+            Desquadre imputació {desquadre > 0 ? "+" : ""}{fmtEur(desquadre)} €
+          </span>
+        )}
+        {desquadreDoc && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold whitespace-nowrap"
+            title={`Les línies del document A3 sumen ${fmtEur(desquadreDoc.total_linies)} € (base + IVA − IRPF) i el total del document és ${fmtEur(desquadreDoc.total_document)} €.`}
+          >
+            Desquadre A3 {desquadreDoc.diferencia > 0 ? "+" : ""}{fmtEur(desquadreDoc.diferencia)} €
           </span>
         )}
         {repartida && (
@@ -298,7 +310,7 @@ function DespesesContent() {
       if (selectedEstat === "completada" && d.estat !== "completada") return false;
       if (selectedEstat === "excedida" && d.estat !== "excedida") return false;
       if (selectedEstat === "modificada" && !d.modificat_a3) return false;
-      if (selectedEstat === "desquadre" && desquadreOf(d) === 0) return false;
+      if (selectedEstat === "desquadre" && !teDesquadre(d)) return false;
       if (selectedEstat === "repartida" && !repartides.has(d.id)) return false;
 
       if (selectedPis !== "tots" && d.pis !== selectedPis) {
@@ -307,7 +319,7 @@ function DespesesContent() {
 
       return true;
     });
-  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap, repartides]);
+  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap, repartides, desquadresDocument]);
 
   // Group filtered despeses by Partida (for "Per Partides" view)
   const despesesByPartida = useMemo(() => {
@@ -683,7 +695,7 @@ function DespesesContent() {
               <option value="completada">Completada (100%)</option>
               <option value="excedida">⚠️ Excedida (&gt;100%)</option>
               <option value="modificada">Modificada a l'A3</option>
-              <option value="desquadre">Desquadre de cèntims (100%)</option>
+              <option value="desquadre">Desquadre de cèntims</option>
               <option value="repartida">Factura repartida en diverses partides</option>
             </select>
           </div>
