@@ -9,6 +9,7 @@ import { buildInformeProjecte, foraPeriodePerProjecte } from "@/lib/informes";
 import { exportInformeProjecteExcel } from "@/lib/informe_exporter";
 import { formatDateCa, formatPeriode } from "@/lib/periode";
 import { Execucio } from "@/lib/pressupost";
+import { compareText } from "@/lib/sort";
 
 const fmtEur = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtPct = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -32,7 +33,7 @@ function InformesContent() {
   // Projects with imputations (any state) plus the active ones; the rest have nothing to report
   const imputedIds = useMemo(() => new Set(imputacions.map(i => i.projecte_id)), [imputacions]);
   const options = useMemo(
-    () => projectes.filter(p => p.actiu || imputedIds.has(p.id)).sort((a, b) => a.codi.localeCompare(b.codi)),
+    () => projectes.filter(p => p.actiu || imputedIds.has(p.id)).sort((a, b) => compareText(a.codi, b.codi) || compareText(a.financador, b.financador)),
     [projectes, imputedIds]
   );
 

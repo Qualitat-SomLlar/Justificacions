@@ -7,6 +7,7 @@ import { useJustificacions } from "@/lib/store";
 import { importImputable, percentCents } from "@/lib/sync_utils";
 import { formatDateCa, formatPeriode, isOutsidePeriode, parsePeriode } from "@/lib/periode";
 import { execucioOf, imputatPerProjecte } from "@/lib/pressupost";
+import { sortProjectes } from "@/lib/sort";
 
 interface ImputacioModalProps {
   despesa: Despesa;
@@ -304,7 +305,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   >
                     {!row.projecte_id && <option value="">— Selecciona un projecte —</option>}
-                    {projectes.filter(p => p.actiu || p.id === row.projecte_id).map(p => (
+                    {sortProjectes(projectes.filter(p => p.actiu || p.id === row.projecte_id)).map(p => (
                       <option key={p.id} value={p.id}>
                         {p.codi} — {p.financador ? `[${p.financador}]` : ""} {p.area ? `(${p.area})` : ""}{p.actiu ? "" : " (TANCAT)"}
                       </option>

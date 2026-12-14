@@ -5,6 +5,7 @@ import { Search, Plus, Trash2, ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, X
 import { useJustificacions } from "@/lib/store";
 import { Equivalencia } from "@/lib/types";
 import { ORDENAR_PER_OPCIONS } from "@/lib/exporter";
+import { sortPartides } from "@/lib/sort";
 
 type SortField = "compte" | "descripcio" | "partida_id";
 type SortOrder = "asc" | "desc";
@@ -42,7 +43,7 @@ export default function EquivalenciesPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   // Only active partides can be chosen as new destinations
-  const partidesActives = useMemo(() => partides.filter(p => p.activa !== false), [partides]);
+  const partidesActives = useMemo(() => sortPartides(partides.filter(p => p.activa !== false)), [partides]);
 
   const openCreateModal = () => {
     setCompteInput("");

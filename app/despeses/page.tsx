@@ -31,6 +31,7 @@ import ImputacioModal from "@/components/ImputacioModal";
 import ImportModal from "@/components/ImportModal";
 import ImportImputacionsModal from "@/components/ImportImputacionsModal";
 import { desquadreOf, findFacturesRepartides } from "@/lib/factures";
+import { compareText, sortPartides, sortProjectes } from "@/lib/sort";
 import {
   BulkPartidaModal,
   BulkImputarModal,
@@ -221,7 +222,7 @@ function DespesesContent() {
     despeses.forEach(d => {
       if (isValidPis(d.pis)) set.add(d.pis);
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareText);
   }, [despeses]);
 
   const projecteCodiById = useMemo(() => {
@@ -230,8 +231,9 @@ function DespesesContent() {
     return map;
   }, [projectes]);
 
-  const projectesActius = useMemo(() => projectes.filter(p => p.actiu !== false), [projectes]);
-  const projectesTancats = useMemo(() => projectes.filter(p => p.actiu === false), [projectes]);
+  const projectesActius = useMemo(() => sortProjectes(projectes.filter(p => p.actiu !== false)), [projectes]);
+  const projectesTancats = useMemo(() => sortProjectes(projectes.filter(p => p.actiu === false)), [projectes]);
+  const partidesOrdenades = useMemo(() => sortPartides(partides), [partides]);
 
   // Find active project object
   const currentProject = useMemo(() => {
@@ -660,7 +662,7 @@ function DespesesContent() {
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50"
             >
               <option value="totes">Totes les Partides ({partides.length})</option>
-              {partides.map(p => (
+              {partidesOrdenades.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.codi} {p.activa === false ? "⚠️ (Baixa)" : ""}
                 </option>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, RefreshCw, X } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import { centreCost, planProjectSync, readProjectesFromWorkbook, SyncFila, SyncPlan } from "@/lib/projectes_sync";
+import { sortProjectes } from "@/lib/sort";
 
 /** What to do with each Excel project: "crear", "res" or the ID of the web project it updates */
 type Decisio = string;
@@ -175,7 +176,7 @@ export default function SyncProjectesModal({ onClose }: { onClose: () => void })
                                   <option value="crear">Crear projecte nou</option>
                                   <option value="res">No fer res</option>
                                   <optgroup label="Actualitzar el projecte de la web">
-                                    {projectes.map(p => <option key={p.id} value={p.id}>{centreCost(p)}</option>)}
+                                    {sortProjectes(projectes).map(p => <option key={p.id} value={p.id}>{centreCost(p)}</option>)}
                                   </optgroup>
                                 </select>
                                 {f.accio !== "crear" && <div className="text-slate-400 mt-1">Proposta: {f.motiu}</div>}

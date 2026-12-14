@@ -5,6 +5,7 @@ import { Table2, Download, Search, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft,
 import { useJustificacions } from "@/lib/store";
 import { disponibleOf } from "@/lib/sync_utils";
 import { Despesa } from "@/lib/types";
+import { sortPartides } from "@/lib/sort";
 
 const PAGE_SIZE = 100;
 const SENSE_CORRESPONDENCIA = "SENSE_CORRESPONDENCIA";
@@ -40,7 +41,7 @@ export default function MatriuPage() {
   const partidaIds = useMemo(() => new Set(partides.map(p => p.id)), [partides]);
 
   const sortedPartides = useMemo(
-    () => [...partides].sort((a, b) => a.codi.localeCompare(b.codi)),
+    () => sortPartides(partides),
     [partides]
   );
 
