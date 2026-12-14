@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, UploadCloud, X } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import { FilaTreball, FitxerTreball, planImportacio, readFitxerTreball, suggestProjectes } from "@/lib/imputacions_import";
+import { sortProjectes } from "@/lib/sort";
 
 const fmt = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Yield one frame so React can paint the spinner before the heavy synchronous read
@@ -235,7 +236,7 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
                               className="w-full px-2 py-1 rounded-lg border border-slate-200 text-xs"
                             >
                               <option value="">— No importar —</option>
-                              {projectes.map(p => (
+                              {sortProjectes(projectes).map(p => (
                                 <option key={p.id} value={p.id}>{projecteLabel(p.id)}{p.actiu ? "" : " · tancat"}</option>
                               ))}
                             </select>

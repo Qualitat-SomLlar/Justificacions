@@ -5,6 +5,7 @@ import { X, AlertTriangle, CheckCircle2, FolderTree, Briefcase, RotateCcw, Trash
 import { Partida, Projecte } from "@/lib/types";
 import { formatPeriode, isOutsidePeriode, parsePeriode } from "@/lib/periode";
 import { execucioOf } from "@/lib/pressupost";
+import { sortPartides, sortProjectes } from "@/lib/sort";
 
 const fmtEur = (value: number) =>
   (value ?? 0).toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -107,7 +108,7 @@ export function BulkPartidaModal({
   onClose,
   onConfirm,
 }: BulkPartidaModalProps) {
-  const activePartides = partides.filter((p) => p.activa !== false);
+  const activePartides = sortPartides(partides.filter((p) => p.activa !== false));
   const inactiveCount = partides.length - activePartides.length;
   const [selectedPartida, setSelectedPartida] = useState<string>("");
   const [comentari, setComentari] = useState<string>("");
@@ -278,7 +279,7 @@ export function BulkImputarModal({
   onClose,
   onConfirm,
 }: BulkImputarModalProps) {
-  const activeProjects = projectes.filter((p) => p.actiu);
+  const activeProjects = sortProjectes(projectes.filter((p) => p.actiu));
   const [rows, setRows] = useState<AllocationRowState[]>([]);
   const [comentari, setComentari] = useState<string>("");
   const nextKey = useRef(1);
