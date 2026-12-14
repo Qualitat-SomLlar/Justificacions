@@ -590,7 +590,8 @@ export function parseA3Excel(
     g.iva += ivaVal;
     g.irpf += irpfVal;
     g.costTotal += costVal;
-    if (docTotalVal > g.totalDocA3) g.totalDocA3 = docTotalVal;
+    // The document total repeats on each line (credit notes are negative): keep the largest in absolute value
+    if (Math.abs(docTotalVal) > Math.abs(g.totalDocA3)) g.totalDocA3 = docTotalVal;
   }
 
   // Build map of existing despeses to detect updates/modifications
@@ -667,6 +668,7 @@ export function parseA3Excel(
       irpf: irpfTotal,
       cost_total: costTotal,
       total_factura: totalFactura,
+      ...(colTotalDocA3 !== -1 && g.totalDocA3 ? { total_document_a3: Math.round(g.totalDocA3 * 100) / 100 } : {}),
       partida_id: g.partidaId,
       modificat_a3: false,
       es_compartida: (partidesPerDocument.get(`${g.docA3}||${facturasStr}`)?.size || 0) > 1,
