@@ -21,6 +21,7 @@ import {
   CloudOff,
   ClipboardList,
   MonitorDown,
+  CheckCircle2,
   X
 } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
@@ -32,7 +33,18 @@ import MigrationModal from "./MigrationModal";
 export default function Navbar() {
   const pathname = usePathname();
   const { despeses, activeExercici, setActiveExercici, exportToExcel, cloudStatus, syncError, clearSyncError } = useJustificacions();
-  const { user, logout } = useAuth();
+  const { user, logout, canLinkMicrosoft, linkMicrosoft } = useAuth();
+  const [linking, setLinking] = useState(false);
+  const [linkResult, setLinkResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const handleLinkMicrosoft = async () => {
+    setLinking(true);
+    setLinkResult(null);
+    try {
+      setLinkResult(await linkMicrosoft());
+    } finally {
+      setLinking(false);
+    }
+  };
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isMigrationOpen, setIsMigrationOpen] = useState(false);
   const canInstallApp = useCanInstallApp();
@@ -155,6 +167,25 @@ export default function Navbar() {
                 </button>
               )}
 
+              {/* Link Microsoft to the account signed in with Google */}
+              {canLinkMicrosoft && (
+                <button
+                  onClick={() => { void handleLinkMicrosoft(); }}
+                  disabled={linking}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium shadow-sm transition-all disabled:opacity-60"
+                  title="Vincular el compte de Microsoft per poder entrar també amb el botó de Microsoft"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 23 23" aria-hidden="true">
+                    <path fill="#F25022" d="M1 1h10v10H1z" />
+                    <path fill="#7FBA00" d="M12 1h10v10H12z" />
+                    <path fill="#00A4EF" d="M1 12h10v10H1z" />
+                    <path fill="#FFB900" d="M12 12h10v10H12z" />
+                  </svg>
+                  <span className="hidden sm:inline">{linking ? "Vinculant..." : "Vincular compte Microsoft"}</span>
+                  <span className="sr-only sm:hidden">Vincular compte Microsoft</span>
+                </button>
+              )}
+
               {/* User profile & Logout */}
               {user && (
                 <div className="flex items-center space-x-2 pl-2 sm:pl-3 border-l border-slate-200 min-w-0">
@@ -241,6 +272,21 @@ export default function Navbar() {
             <span>Mode local: sense sessió de Firebase, les dades només es guarden en aquest navegador.</span>
           </div>
         )}
+        {linkResult && (
+          <div
+            role="status"
+            className={`border-t px-4 py-2 text-xs flex items-center justify-center gap-2 ${
+              linkResult.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
+          >
+            {linkResult.ok ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertTriangle className="w-4 h-4 flex-shrink-0" />}
+            <span>{linkResult.message}</span>
+            <button onClick={() => setLinkResult(null)} className="p-1 rounded hover:bg-black/5" title="Amagar" aria-label="Amagar avís">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {syncError && (
           <div className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-800 flex items-center justify-center gap-2">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />

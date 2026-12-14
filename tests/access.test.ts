@@ -59,3 +59,19 @@ describe("loginErrorMessage", () => {
     expect(loginErrorMessage("auth/something-else", "google", "Detall")).toBe("Detall");
   });
 });
+
+describe("vinculació de Microsoft", () => {
+  it("detecta si el compte ja té Microsoft", async () => {
+    const { hasProvider } = await import("@/lib/access");
+    expect(hasProvider({ providerData: [{ providerId: "google.com" }] }, "microsoft.com")).toBe(false);
+    expect(hasProvider({ providerData: [{ providerId: "google.com" }, { providerId: "microsoft.com" }] }, "microsoft.com")).toBe(true);
+    expect(hasProvider(null, "microsoft.com")).toBe(false);
+  });
+  it("dona missatges comprensibles per als errors de vinculació", async () => {
+    const { linkMicrosoftErrorMessage } = await import("@/lib/access");
+    expect(linkMicrosoftErrorMessage("auth/popup-closed-by-user")).toBeNull();
+    expect(linkMicrosoftErrorMessage("auth/credential-already-in-use")).toMatch(/ja està associat a un altre usuari/);
+    expect(linkMicrosoftErrorMessage("auth/provider-already-linked")).toMatch(/ja té Microsoft vinculat/);
+    expect(linkMicrosoftErrorMessage("auth/unknown", "detall")).toBe("detall");
+  });
+});
