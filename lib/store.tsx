@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost } from "./types";
 import { netejaLinies } from "./pressupost_linies";
+import { aplicarAjustA3, findDesquadresDocument, planAjustosA3 } from "./factures";
 import { parseA3Excel, cleanStr } from "./parser";
 import { exportJustificacionsExcel } from "./exporter";
 import seedData from "./seed_data.json";
@@ -93,6 +94,8 @@ interface JustificacionsContextType {
     resum: { fitxer: string; sobreescrites: number; noves: number; avisos: string }
   ) => number;
   bulkResetImputacions: (despesaIds: string[], comentaris?: string) => void;
+  /** Adds the cents that make the A3 documents of these despeses add up to their «Total document»; returns how many documents */
+  quadrarDesquadresA3: (despesaIds: string[]) => number;
   bulkDeleteDespeses: (despesaIds: string[], comentaris?: string) => void;
   addProjecte: (p: Omit<Projecte, "id">) => boolean;
   updateProjecte: (p: Projecte) => void;
@@ -729,8 +732,13 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
 
     const updatedList: Despesa[] = [];
     const changedTotals = new Map<string, number>();
-    for (const d of summary.despeses) {
-      const prev = existingMap.get(d.id);
+    // Mismatches of the uploaded data, before the adjustments made in the app are applied again
+    const desquadresNous = findDesquadresDocument(summary.despeses);
+    for (const parsed of summary.despeses) {
+      const prev = existingMap.get(parsed.id);
+      // A cents adjustment made in the app stays while A3 still has the same mismatch
+      const ajust = prev?.ajust_a3;
+      const d = ajust && desquadresNous.get(parsed.id)?.diferencia === Math.round(-ajust * 100) / 100 ? aplicarAjustA3(parsed, ajust) : parsed;
       if (prev) {
         // Imputations are amounts of the cost total: recalculate them when it changes
         if (Math.abs(importImputable(prev) - importImputable(d)) > 0.005) {
@@ -922,6 +930,32 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       `Fitxer: ${resum.fitxer}. ${resum.noves} factures sense imputació prèvia i ${resum.sobreescrites} amb imputacions substituïdes; ${newImps.length} imputacions a projectes.${resum.avisos ? ` ${resum.avisos}` : ""}`
     );
     return canvis.length;
+  };
+
+  const quadrarDesquadresA3 = (despesaIds: string[]): number => {
+    const ajustos = planAjustosA3(despeses, despesaIds);
+    if (ajustos.size === 0) return 0;
+    const changedTotals = new Map<string, number>();
+    const nextDespeses = despeses.map(d => {
+      const ajust = ajustos.get(d.id);
+      if (ajust === undefined) return d;
+      const next = aplicarAjustA3(d, ajust);
+      changedTotals.set(d.id, importImputable(next));
+      return next;
+    });
+    const nextImputacions = recalcImputacionsForTotals(imputacions, changedTotals, new Date().toISOString());
+    commit({ despeses: nextDespeses, imputacions: nextImputacions });
+    if (refusedRef.current) return 0;
+    const byId = new Map(despeses.map(d => [d.id, d]));
+    const detall = Array.from(ajustos.entries())
+      .map(([id, a]) => `${byId.get(id)?.ndoc_a3 || id} (${a > 0 ? "+" : ""}${a.toFixed(2)} €)`)
+      .join(", ");
+    recordLog(
+      "imputacio",
+      `Desquadres A3 quadrats (${ajustos.size} documents)`,
+      `S'ha sumat la diferència de cèntims a l'IVA de la línia amb més import de cada document perquè quadri amb el «Total document» d'A3; els imports imputats s'han recalculat. Documents: ${detall}`
+    );
+    return ajustos.size;
   };
 
   const bulkResetImputacions = (despesaIds: string[], comentaris?: string) => {
@@ -1350,6 +1384,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         bulkImputar,
         importImputacionsTreball,
         bulkResetImputacions,
+        quadrarDesquadresA3,
         bulkDeleteDespeses,
         addManualLog,
         updateLogComentari,

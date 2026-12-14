@@ -22,6 +22,8 @@ export interface Despesa {
   total_factura: number;
   /** «Total document» of A3 (whole document, all its lines): to detect cents mismatches */
   total_document_a3?: number;
+  /** Cents added in the app (to the IVA) so the document adds up to the A3 «Total document» */
+  ajust_a3?: number;
   partida_id: string;
   partida_nom?: string;
   modificat_a3?: boolean;
