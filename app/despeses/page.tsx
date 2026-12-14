@@ -108,7 +108,7 @@ function DespesesContent() {
         {repartida && (
           <span
             className="inline-block px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold leading-tight"
-            title={`Factura repartida en ${repartida.parts.length} partides:\n${repartida.parts.map(p => `${p.partida_id}: ${fmtEur(p.cost_total)} €`).join("\n")}`}
+            title={`Factura repartida en ${repartida.parts.length} partides:\n${repartida.parts.map(p => `${p.partida_id}: ${fmtEur(p.cost_total)} €${p.despeses > 1 ? ` (${p.despeses} línies)` : ""}`).join("\n")}`}
           >
             <span className="whitespace-nowrap">Fra. completa {fmtEur(repartida.cost_total)} €</span>
             <br />

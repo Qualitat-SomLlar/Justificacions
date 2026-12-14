@@ -35,6 +35,21 @@ describe("findFacturesRepartides", () => {
     expect(findFacturesRepartides([d("A", "DD_X", 1, { ndoc_a3: "" }), d("B", "DD_Y", 2, { ndoc_a3: "" })]).size).toBe(0);
   });
 
+  it("counts partides, not lines: several lines of a partida are added up", () => {
+    const found = findFacturesRepartides([d("A", "DD_X", 100), d("B", "DD_X", 50), d("C", "DD_Y", 25)]);
+    expect(found.get("A")?.parts).toEqual([
+      { partida_id: "DD_X", cost_total: 150, total_factura: 150, despeses: 2 },
+      { partida_id: "DD_Y", cost_total: 25, total_factura: 25, despeses: 1 },
+    ]);
+    expect(found.get("C")?.cost_total).toBe(175);
+  });
+
+  it("ignores lines without invoice number that only share the apunte (loan instalments)", () => {
+    // Capital and interest of several loans in one apunte, without NDOC_A3 nor invoice
+    const lines = [d("K1", "DD_PRESTEC", 604.23, { factura: "" }), d("I1", "DD_ARRENDAMIENTOS", 55.13, { factura: "" }), d("K2", "DD_PRESTEC", 659.16, { factura: "0" })];
+    expect(findFacturesRepartides(lines).size).toBe(0);
+  });
+
   it("tells apart invoices of the same document by invoice number", () => {
     expect(findFacturesRepartides([d("A", "DD_X", 1), d("B", "DD_Y", 2, { factura: "F-2" })]).size).toBe(0);
   });
