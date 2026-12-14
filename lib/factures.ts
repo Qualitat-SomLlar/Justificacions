@@ -105,3 +105,37 @@ export function findFacturesRepartides(
   }
   return result;
 }
+
+type AjustableDespesa = Pick<Despesa, "id" | "ndoc_a3" | "total_factura" | "total_document_a3" | "iva" | "cost_total" | "ajust_a3">;
+
+/**
+ * Adjustments that make the A3 documents with a cents mismatch add up to their «Total document»:
+ * the difference goes to the despesa of the document with the largest amount (despesa id -> €).
+ * Only documents with at least one of the given despeses are adjusted.
+ */
+export function planAjustosA3(despeses: AjustableDespesa[], despesaIds: Iterable<string>): Map<string, number> {
+  const desquadres = findDesquadresDocument(despeses);
+  const docs = new Set<string>();
+  const byId = new Map(despeses.map(d => [d.id, d]));
+  for (const id of despesaIds) {
+    const d = byId.get(id);
+    if (d && desquadres.has(id)) docs.add(cleanStr(d.ndoc_a3));
+  }
+  const result = new Map<string, number>();
+  for (const doc of docs) {
+    const list = despeses.filter(d => cleanStr(d.ndoc_a3) === doc && desquadres.has(d.id));
+    if (list.length === 0) continue;
+    const target = list.reduce((a, b) => (Math.abs(b.total_factura || 0) > Math.abs(a.total_factura || 0) ? b : a));
+    result.set(target.id, round2(-desquadres.get(target.id)!.diferencia));
+  }
+  return result;
+}
+
+/** The despesa with the adjustment added to its IVA, cost total and invoice total (and kept in ajust_a3). */
+export function aplicarAjustA3<T extends Pick<Despesa, "iva" | "cost_total" | "total_factura" | "ajust_a3">>(d: T, ajust: number): T {
+  const total = round2((d.ajust_a3 || 0) + ajust);
+  const next = { ...d, iva: round2(d.iva + ajust), cost_total: round2(d.cost_total + ajust), total_factura: round2(d.total_factura + ajust) };
+  if (total === 0) delete (next as Partial<T>).ajust_a3;
+  else next.ajust_a3 = total;
+  return next;
+}

@@ -22,7 +22,8 @@ import {
   Briefcase,
   RotateCcw,
   Trash2,
-  CheckSquare
+  CheckSquare,
+  Scale,
 } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import { Despesa, Partida } from "@/lib/types";
@@ -85,7 +86,8 @@ function DespesesContent() {
     bulkAssignPartida,
     bulkImputar,
     bulkResetImputacions,
-    bulkDeleteDespeses
+    bulkDeleteDespeses,
+    quadrarDesquadresA3
   } = useJustificacions();
 
   // Invoices split across several partides: the whole invoice, to justify each part with its total
@@ -99,7 +101,7 @@ function DespesesContent() {
     const desquadre = desquadreOf(d);
     const repartida = repartides.get(d.id);
     const desquadreDoc = desquadresDocument.get(d.id);
-    if (!desquadre && !repartida && !desquadreDoc) return null;
+    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3) return null;
     return (
       <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
         {desquadre !== 0 && (
@@ -118,6 +120,14 @@ function DespesesContent() {
             Desquadre A3 {desquadreDoc.diferencia > 0 ? "+" : ""}{fmtEur(desquadreDoc.diferencia)} €
           </span>
         )}
+        {d.ajust_a3 ? (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold whitespace-nowrap"
+            title={`S'han sumat ${fmtEur(d.ajust_a3)} € a l'IVA d'aquesta línia perquè el document quadri amb el total d'A3 (${fmtEur(d.total_document_a3 ?? 0)} €).`}
+          >
+            Quadrat amb A3 {d.ajust_a3 > 0 ? "+" : ""}{fmtEur(d.ajust_a3)} €
+          </span>
+        ) : null}
         {repartida && (
           <span
             className="inline-block px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold leading-tight"
@@ -406,6 +416,17 @@ function DespesesContent() {
     // Bulk actions impute the cost total (base + IVA) of each invoice
     return selectedExpenses.reduce((sum, d) => sum + (d.cost_total ?? 0), 0);
   }, [selectedExpenses]);
+
+  // Selected despeses whose A3 document has a cents mismatch
+  const selectedAmbDesquadreA3 = useMemo(() => selectedExpenses.filter(d => desquadresDocument.has(d.id)), [selectedExpenses, desquadresDocument]);
+  const [quadrarResult, setQuadrarResult] = useState<string | null>(null);
+  const handleQuadrarA3 = () => {
+    const docs = new Set(selectedAmbDesquadreA3.map(d => d.ndoc_a3)).size;
+    if (!window.confirm(`Quadrar ${docs} ${docs === 1 ? "document" : "documents"} amb el total d'A3?\n\nLa diferència de cèntims se suma a l'IVA de la línia amb més import de cada document i els imports imputats es recalculen. A3 no es modifica i el canvi queda al Historial de Canvis.`)) return;
+    const n = quadrarDesquadresA3(selectedAmbDesquadreA3.map(d => d.id));
+    setQuadrarResult(n > 0 ? `S'han quadrat ${n} ${n === 1 ? "document" : "documents"} amb el total d'A3.` : "No s'ha desat: l'aplicació és en mode només de consulta o hi ha un altre canvi pendent. Torna-ho a provar.");
+    if (n > 0) setSelectedIds(new Set());
+  };
 
   const selectedWithImputacions = useMemo(() => {
     return effectiveSelectedIds.filter(id => (imputacionsByDespesa.get(id)?.length ?? 0) > 0).length;
@@ -1269,6 +1290,13 @@ function DespesesContent() {
       </div>
       )}
 
+      {quadrarResult && selectedCount === 0 && (
+        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white rounded-xl shadow-xl px-4 py-2.5 text-sm flex items-center gap-3">
+          <span>{quadrarResult}</span>
+          <button onClick={() => setQuadrarResult(null)} className="text-slate-300 hover:text-white" aria-label="Tancar">✕</button>
+        </div>
+      )}
+
       {/* Floating Bottom Bulk Actions Bar */}
       {selectedCount > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 border border-slate-700 max-w-4xl w-[95%] animate-in fade-in slide-in-from-bottom-5">
@@ -1287,6 +1315,16 @@ function DespesesContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {selectedAmbDesquadreA3.length > 0 && (
+              <button
+                onClick={handleQuadrarA3}
+                className="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shadow-sm transition-colors flex items-center space-x-1.5"
+                title="Suma la diferència de cèntims perquè cada document quadri amb el «Total document» d'A3"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>Quadrar amb A3 ({selectedAmbDesquadreA3.length})</span>
+              </button>
+            )}
             <button
               onClick={() => setIsBulkPartidaOpen(true)}
               className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors flex items-center space-x-1.5"

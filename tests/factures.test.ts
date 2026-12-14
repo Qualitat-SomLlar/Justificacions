@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desquadreOf, findDesquadresDocument, findFacturesRepartides } from "@/lib/factures";
+import { aplicarAjustA3, desquadreOf, findDesquadresDocument, findFacturesRepartides, planAjustosA3 } from "@/lib/factures";
 
 describe("desquadreOf", () => {
   it("gives the cents by which an invoice at 100% does not add up to its cost", () => {
@@ -79,5 +79,23 @@ describe("findFacturesRepartides", () => {
 
   it("tells apart invoices of the same document by invoice number", () => {
     expect(findFacturesRepartides([d("A", "DD_X", 1), d("B", "DD_Y", 2, { factura: "F-2" })]).size).toBe(0);
+  });
+});
+
+describe("planAjustosA3 / aplicarAjustA3", () => {
+  const d = (id: string, ndoc_a3: string, total_factura: number, total_document_a3?: number) =>
+    ({ id, ndoc_a3, total_factura, total_document_a3, iva: 10, cost_total: total_factura, ajust_a3: undefined as number | undefined });
+
+  it("puts the difference on the largest line of each selected document", () => {
+    const despeses = [d("a", "2026/1", 20, 120.01), d("b", "2026/1", 100, 120.01), d("c", "2026/2", 50, 49.99), d("e", "2026/3", 10, 10)];
+    expect(Array.from(planAjustosA3(despeses, ["a"]).entries())).toEqual([["b", 0.01]]);
+    expect(Array.from(planAjustosA3(despeses, ["a", "c", "e"]).entries())).toEqual([["b", 0.01], ["c", -0.01]]);
+  });
+
+  it("adds the adjustment to IVA and totals, and the document then adds up", () => {
+    const fixed = aplicarAjustA3(d("b", "2026/1", 100, 100.01), 0.01);
+    expect(fixed).toMatchObject({ iva: 10.01, cost_total: 100.01, total_factura: 100.01, ajust_a3: 0.01 });
+    expect(findDesquadresDocument([fixed]).size).toBe(0);
+    expect(aplicarAjustA3(fixed, -0.01).ajust_a3).toBeUndefined();
   });
 });
