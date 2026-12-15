@@ -39,6 +39,9 @@ export type CampCorregible =
   | "proveidor" | "cif" | "factura" | "data_emissio" | "descripcio_linia"
   | "compte_despesa" | "descripcio_compte" | "pis" | "base_imposable" | "iva" | "irpf";
 
+/** Bulk imputation: replace what the invoices have, or add to it */
+export type ModeImputacioBloc = "substituir" | "afegir";
+
 export interface CorreccioDespesa {
   /** Corrected value of each field */
   valors: Partial<Record<CampCorregible, string | number>>;

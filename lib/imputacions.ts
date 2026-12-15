@@ -99,6 +99,50 @@ export function buildBulkImputacions(
 }
 
 /**
+ * Bulk imputation that ADDS the percentages to what each invoice already has (instead of replacing it).
+ * A project the invoice already has gets the new percentage added to its line. Invoices that would go
+ * over 100% are left as they were and returned in `excedides`.
+ * Returns the final imputacions of the invoices that change (to replace theirs) and their ids.
+ */
+export function afegirImputacionsEnBloc(
+  despeses: { id: string; cost_total: number }[],
+  existents: Imputacio[],
+  allocations: { projecte_id: string; percentatge: number }[],
+  observacions: string,
+  meta: ImputacioMeta
+): { imputacions: Imputacio[]; afegides: string[]; excedides: string[] } {
+  const perDespesa = new Map<string, Imputacio[]>();
+  for (const imp of existents) perDespesa.set(imp.despesa_id, [...(perDespesa.get(imp.despesa_id) || []), imp]);
+  const noves = allocations.filter(a => a.projecte_id && a.percentatge > 0);
+
+  const imputacions: Imputacio[] = [];
+  const afegides: string[] = [];
+  const excedides: string[] = [];
+  for (const d of despeses) {
+    const actuals = perDespesa.get(d.id) || [];
+    const pct = round2([...actuals, ...noves].reduce((acc, a) => acc + a.percentatge, 0));
+    if (percentCents(pct) > 10000) {
+      excedides.push(d.id);
+      continue;
+    }
+    const base = importImputable(d);
+    const rows: AllocationInput[] = [
+      ...actuals.map(i => ({ projecte_id: i.projecte_id, percentatge: i.percentatge, import: i.import, observacions: i.observacions })),
+      ...noves.map(a => ({ projecte_id: a.projecte_id, percentatge: a.percentatge, import: round2((a.percentatge / 100) * base), observacions })),
+    ];
+    const result = buildImputacions(d.id, base, rows, meta);
+    // Lines that were already there keep their date and author unless the new percentage was added to them
+    const tocats = new Set(noves.map(a => a.projecte_id));
+    for (const imp of result) {
+      const prev = actuals.find(i => i.projecte_id === imp.projecte_id);
+      imputacions.push(prev && !tocats.has(imp.projecte_id) ? { ...prev, import: imp.import } : imp);
+    }
+    afegides.push(d.id);
+  }
+  return { imputacions, afegides, excedides };
+}
+
+/**
  * When A3 changes the cost total of an invoice the percentages are kept and the amounts recalculated;
  * invoices imputed at exactly 100% keep adding up to the new total to the cent.
  * Returns undefined when nothing needs to change.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, round2 } from "@/lib/imputacions";
+import { afegirImputacionsEnBloc, buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, round2 } from "@/lib/imputacions";
 import { Imputacio } from "@/lib/types";
 
 const meta = { now: "2026-02-01T10:00:00.000Z", usuari: "test@somllar.cat" };
@@ -180,5 +180,55 @@ describe("recalcImputacionsForTotals", () => {
     ];
     const res = recalcImputacionsForTotals(partial, new Map([["D1", 200]]), meta.now)!;
     expect(res[0].import).toBe(80);
+  });
+});
+
+describe("afegirImputacionsEnBloc", () => {
+  const prev = (despesa_id: string, projecte_id: string, percentatge: number, imp: number) => ({
+    id: `${despesa_id}_${projecte_id}`, despesa_id, projecte_id, percentatge, import: imp,
+    observacions: "abans", data_actualitzacio: "2026-01-01", usuari: "u1",
+  });
+
+  it("adds the new project to what the invoice already has and closes it to the cent", () => {
+    const { imputacions, afegides, excedides } = afegirImputacionsEnBloc(
+      [{ id: "A", cost_total: 38.13 }],
+      [prev("A", "P1", 50, 19.07)],
+      [{ projecte_id: "P2", percentatge: 50 }],
+      "nova",
+      meta
+    );
+    expect(afegides).toEqual(["A"]);
+    expect(excedides).toEqual([]);
+    expect(imputacions.map(i => i.projecte_id)).toEqual(["P1", "P2"]);
+    expect(imputacions[0].usuari).toBe("u1");
+    expect(imputacions[0].observacions).toBe("abans");
+    expect(cents(sumImport(imputacions))).toBe(3813);
+  });
+
+  it("adds the percentage to a project the invoice already has", () => {
+    const { imputacions } = afegirImputacionsEnBloc(
+      [{ id: "A", cost_total: 200 }],
+      [prev("A", "P1", 30, 60)],
+      [{ projecte_id: "P1", percentatge: 20 }],
+      "",
+      meta
+    );
+    expect(imputacions).toHaveLength(1);
+    expect(imputacions[0].percentatge).toBe(50);
+    expect(imputacions[0].import).toBe(100);
+  });
+
+  it("leaves invoices that would go over 100% untouched", () => {
+    const { imputacions, afegides, excedides } = afegirImputacionsEnBloc(
+      [{ id: "A", cost_total: 100 }, { id: "B", cost_total: 100 }],
+      [prev("A", "P1", 80, 80)],
+      [{ projecte_id: "P2", percentatge: 40 }],
+      "",
+      meta
+    );
+    expect(excedides).toEqual(["A"]);
+    expect(afegides).toEqual(["B"]);
+    expect(imputacions).toHaveLength(1);
+    expect(imputacions[0].despesa_id).toBe("B");
   });
 });

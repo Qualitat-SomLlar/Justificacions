@@ -26,7 +26,7 @@ import {
   Scale,
 } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
-import { Despesa, Partida } from "@/lib/types";
+import { Despesa, ModeImputacioBloc, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
 import EditDespesaModal from "@/components/EditDespesaModal";
@@ -451,6 +451,14 @@ function DespesesContent() {
     const selected = new Set(effectiveSelectedIds);
     return Object.fromEntries(imputatPerProjecte(imputacions.filter(imp => !selected.has(imp.despesa_id))));
   }, [imputacions, effectiveSelectedIds]);
+  const imputatSeleccionades = useMemo(() => {
+    const selected = new Set(effectiveSelectedIds);
+    return Object.fromEntries(imputatPerProjecte(imputacions.filter(imp => selected.has(imp.despesa_id))));
+  }, [imputacions, effectiveSelectedIds]);
+  const percentatgesSeleccionades = useMemo(
+    () => effectiveSelectedIds.map(id => (imputacionsByDespesa.get(id) || []).reduce((acc, i) => acc + i.percentatge, 0)),
+    [effectiveSelectedIds, imputacionsByDespesa]
+  );
 
   // Selected rows per group, computed once per render cycle
   const groupSelectedCount = useMemo(() => {
@@ -529,9 +537,17 @@ function DespesesContent() {
 
   const handleBulkImputarConfirm = (
     allocations: { projecte_id: string; percentatge: number }[],
-    comentari?: string
+    comentari: string | undefined,
+    mode: ModeImputacioBloc
   ) => {
-    if (effectiveSelectedIds.length > 0) bulkImputar(effectiveSelectedIds, allocations, comentari);
+    if (effectiveSelectedIds.length > 0) {
+      const { canviades, excedides } = bulkImputar(effectiveSelectedIds, allocations, comentari, mode);
+      setQuadrarResult(
+        canviades === 0 && excedides === 0
+          ? "No s'ha desat: l'aplicació és en mode només de consulta o hi ha un altre canvi pendent. Torna-ho a provar."
+          : `S'han imputat ${canviades} ${canviades === 1 ? "factura" : "factures"}.${excedides ? ` ${excedides} no s'han modificat perquè superarien el 100%.` : ""}`
+      );
+    }
     clearSelection();
     setIsBulkImputarOpen(false);
   };
@@ -1415,6 +1431,8 @@ function DespesesContent() {
         withImputacionsCount={selectedWithImputacions}
         selectedDates={selectedDates}
         imputatAltres={imputatAltres}
+        imputatSeleccionades={imputatSeleccionades}
+        percentatgesSeleccionades={percentatgesSeleccionades}
         projectes={projectes}
         onClose={() => setIsBulkImputarOpen(false)}
         onConfirm={handleBulkImputarConfirm}

@@ -19,6 +19,8 @@ interface AllocationRow {
   percentatge: number;
   import: number;
   observacions?: string;
+  /** Project this row had when the modal opened (saved imputation), to warn if it is replaced */
+  original_projecte_id?: string;
 }
 
 export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps) {
@@ -40,7 +42,8 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
           projecte_id: e.projecte_id,
           percentatge: e.percentatge,
           import: e.import,
-          observacions: e.observacions || ""
+          observacions: e.observacions || "",
+          original_projecte_id: e.projecte_id
         }))
       );
     } else {
@@ -200,9 +203,11 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
     return warnings;
   };
 
+  const codiProjecte = (id: string) => projectes.find(p => p.id === id)?.codi || id;
+
   const handleSave = () => {
     if (saveBlockReason) return;
-    saveImputacions(despesa.id, allocations, comentariGlobal);
+    saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal);
     onClose();
   };
 
@@ -314,6 +319,11 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                       <option value={row.projecte_id}>{row.projecte_id} (no existeix)</option>
                     )}
                   </select>
+                  {row.original_projecte_id && row.projecte_id !== row.original_projecte_id && !allocations.some(a => a.projecte_id === row.original_projecte_id) && (
+                    <p role="alert" className="mt-1 text-[11px] font-medium text-amber-800">
+                      Substitueix la imputació desada a {codiProjecte(row.original_projecte_id)}. Per repartir la factura entre projectes, torna a {codiProjecte(row.original_projecte_id)} i fes servir «Afegir Projecte».
+                    </p>
+                  )}
                 </div>
 
                 {/* Percentage input */}
