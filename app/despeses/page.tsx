@@ -1212,6 +1212,20 @@ function DespesesContent() {
                       }`}>
                         {despesa.partida_id}
                       </span>
+                      {repartides.get(despesa.id)?.parts
+                        .filter(p => p.partida_id !== despesa.partida_id)
+                        .map(p => (
+                          <div
+                            key={p.partida_id}
+                            className="mt-1 flex items-center gap-1 text-[10px] text-violet-700"
+                            title="Una altra partida de la mateixa factura"
+                          >
+                            <span className="inline-block px-1.5 py-0.5 rounded-full bg-violet-50 border border-violet-200 font-semibold">
+                              + {p.partida_id}
+                            </span>
+                            <span className="whitespace-nowrap">{fmtEur(p.cost_total)} €</span>
+                          </div>
+                        ))}
                       {isValidPis(despesa.pis) && (
                         <div className="text-xs text-slate-400 mt-0.5">
                           {despesa.pis}
