@@ -925,6 +925,16 @@ function DespesesContent() {
                         </span>
                       )}
                     </div>
+                    <div className="text-right" title="Total justificat respecte del total facturat de la partida">
+                      <span className="text-[11px] font-medium text-slate-500 block">
+                        % justificat:
+                      </span>
+                      <span className="text-base font-black text-emerald-700">
+                        {group.totalPartidaFactura
+                          ? `${fmtPct((group.totalPartidaJustificat / group.totalPartidaFactura) * 100)} %`
+                          : "-"}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
