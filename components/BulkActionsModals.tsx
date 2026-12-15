@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useId, useRef } from "react";
 import { X, AlertTriangle, CheckCircle2, FolderTree, Briefcase, RotateCcw, Trash2, Plus } from "lucide-react";
-import { Partida, Projecte } from "@/lib/types";
+import { ModeImputacioBloc, Partida, Projecte } from "@/lib/types";
 import { formatPeriode, isOutsidePeriode, parsePeriode } from "@/lib/periode";
 import { execucioOf } from "@/lib/pressupost";
 import { sortPartides, sortProjectes } from "@/lib/sort";
@@ -246,11 +246,16 @@ interface BulkImputarModalProps {
   selectedDates?: string[];
   /** Amount already imputed to each project by the invoices that are NOT selected (the selected ones get replaced) */
   imputatAltres?: Record<string, number>;
+  /** Amount each project already has from the selected invoices (counts when adding) */
+  imputatSeleccionades?: Record<string, number>;
+  /** Percentage each selected invoice already has imputed */
+  percentatgesSeleccionades?: number[];
   projectes: Projecte[];
   onClose: () => void;
   onConfirm: (
     allocations: { projecte_id: string; percentatge: number }[],
-    comentari?: string
+    comentari: string | undefined,
+    mode: ModeImputacioBloc
   ) => void;
 }
 
@@ -275,6 +280,8 @@ export function BulkImputarModal({
   withImputacionsCount = 0,
   selectedDates = [],
   imputatAltres = {},
+  imputatSeleccionades = {},
+  percentatgesSeleccionades = [],
   projectes,
   onClose,
   onConfirm,
@@ -282,6 +289,7 @@ export function BulkImputarModal({
   const activeProjects = sortProjectes(projectes.filter((p) => p.actiu));
   const [rows, setRows] = useState<AllocationRowState[]>([]);
   const [comentari, setComentari] = useState<string>("");
+  const [mode, setMode] = useState<ModeImputacioBloc>("afegir");
   const nextKey = useRef(1);
 
   // Reset only when the modal opens (not when projectes change while open)
@@ -289,7 +297,9 @@ export function BulkImputarModal({
     if (!isOpen) return;
     const first = projectes.find((p) => p.actiu);
     nextKey.current = 1;
-    setRows(first ? [{ key: nextKey.current++, projecte_id: first.id, percentText: "100" }] : []);
+    // Adding is the default when some invoice already has imputations: nothing is lost by mistake
+    setMode(withImputacionsCount > 0 ? "afegir" : "substituir");
+    setRows(first ? [{ key: nextKey.current++, projecte_id: first.id, percentText: withImputacionsCount > 0 ? "" : "100" }] : []);
     setComentari("");
   }, [isOpen]);
 
@@ -298,6 +308,11 @@ export function BulkImputarModal({
   const parsed = rows.map((r) => parsePercent(r.percentText));
   const totalPercent = parsed.reduce<number>((acc, v) => acc + (v ?? 0), 0);
   const isOver100 = Math.round(totalPercent * 100) > 10000;
+  const afegint = mode === "afegir" && withImputacionsCount > 0;
+  // Invoices that would go over 100% when adding (they are left as they are)
+  const excedirien = afegint
+    ? percentatgesSeleccionades.filter((p) => Math.round((p + totalPercent) * 100) > 10000).length
+    : 0;
 
   const activeIds = new Set(activeProjects.map((p) => p.id));
   const usedIds = rows.map((r) => r.projecte_id).filter(Boolean);
@@ -330,7 +345,7 @@ export function BulkImputarModal({
     }
     if (percent !== null && percent > 0) {
       const added = Math.round(((percent / 100) * selectedTotal) * 100) / 100;
-      const ex = execucioOf(p.pressupost_total, (imputatAltres[p.id] || 0) + added);
+      const ex = execucioOf(p.pressupost_total, (imputatAltres[p.id] || 0) + (afegint ? imputatSeleccionades[p.id] || 0 : 0) + added);
       if (ex.estat === "excedit") {
         warnings.push({
           level: "danger",
@@ -372,7 +387,7 @@ export function BulkImputarModal({
       projecte_id: r.projecte_id,
       percentatge: Math.round((parsed[i] ?? 0) * 100) / 100,
     }));
-    onConfirm(allocations, comentari.trim() || undefined);
+    onConfirm(allocations, comentari.trim() || undefined, afegint ? "afegir" : "substituir");
   };
 
   return (
@@ -409,10 +424,28 @@ export function BulkImputarModal({
           <AlertTriangle
             className={`w-4 h-4 flex-shrink-0 mt-0.5 ${withImputacionsCount > 0 ? "text-amber-600" : "text-slate-400"}`}
           />
-          <span>
-            Substituirà les imputacions existents de {selectedCount} {selectedCount === 1 ? "factura" : "factures"} (
-            <strong>{withImputacionsCount}</strong> ja {withImputacionsCount === 1 ? "té" : "tenen"} imputacions).
-          </span>
+          {withImputacionsCount === 0 ? (
+            <span>Cap de les factures seleccionades té imputacions.</span>
+          ) : (
+            <div className="space-y-2">
+              <p>
+                <strong>{withImputacionsCount}</strong> de {selectedCount} {selectedCount === 1 ? "factura ja té" : "factures ja tenen"} imputacions. Què vols fer-ne?
+              </p>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="mode-imputacio" checked={mode === "afegir"} onChange={() => setMode("afegir")} className="mt-0.5" />
+                <span><strong>Afegir</strong> aquests projectes a les imputacions que ja tenen (p. ex. un 50% a un altre projecte).</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="mode-imputacio" checked={mode === "substituir"} onChange={() => setMode("substituir")} className="mt-0.5" />
+                <span><strong>Substituir</strong> les imputacions que ja tenen per aquestes.</span>
+              </label>
+              {excedirien > 0 && (
+                <p className="font-semibold text-rose-700">
+                  {excedirien === 1 ? "1 factura superaria el 100% i no es modificarà." : `${excedirien} factures superarien el 100% i no es modificaran.`}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Allocation Rows */}

@@ -1,14 +1,14 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost, CampCorregible } from "./types";
+import { Despesa, Imputacio, Projecte, Partida, Equivalencia, ImportSummary, LogEntry, LiniaPressupost, CampCorregible, ModeImputacioBloc } from "./types";
 import { netejaLinies } from "./pressupost_linies";
 import { aplicarAjustA3, findDesquadresDocument, planAjustosA3 } from "./factures";
 import { corregirDespesa, desferCorreccio, despesaSegonsA3, reaplicarCorreccio, resumCorreccio } from "./correccions";
 import { parseA3Excel, cleanStr } from "./parser";
 import { exportJustificacionsExcel } from "./exporter";
 import seedData from "./seed_data.json";
-import { buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, round2 } from "./imputacions";
+import { afegirImputacionsEnBloc, buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, round2 } from "./imputacions";
 import { canonicalPartidaId, findPartidaAliases } from "./partides";
 import { centreCost, ExcelProjecte, newProjecteId, SyncFila } from "./projectes_sync";
 import { auth, db } from "./firebase";
@@ -89,7 +89,8 @@ interface JustificacionsContextType {
   bulkAssignPartida: (despesaIds: string[], partidaId: string, comentaris?: string) => void;
   /** Moves the despeses whose partida is a catalog partida written another way to the catalog one */
   unificarPartides: () => number;
-  bulkImputar: (despesaIds: string[], allocations: { projecte_id: string; percentatge: number }[], comentaris?: string) => void;
+  /** mode "afegir" adds to what each invoice already has; returns how many changed and how many were skipped (over 100%) */
+  bulkImputar: (despesaIds: string[], allocations: { projecte_id: string; percentatge: number }[], comentaris?: string, mode?: ModeImputacioBloc) => { canviades: number; excedides: number };
   importImputacionsTreball: (
     canvis: { despesa_id: string; allocations: { projecte_id: string; percentatge: number; import: number }[] }[],
     resum: { fitxer: string; sobreescrites: number; noves: number; avisos: string }
@@ -876,9 +877,11 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   const bulkImputar = (
     despesaIds: string[],
     allocations: { projecte_id: string; percentatge: number }[],
-    comentaris?: string
-  ) => {
-    if (despesaIds.length === 0) return;
+    comentaris?: string,
+    mode: ModeImputacioBloc = "substituir"
+  ): { canviades: number; excedides: number } => {
+    if (despesaIds.length === 0) return { canviades: 0, excedides: 0 };
+    if (mode === "afegir") return afegirEnBloc(despesaIds, allocations, comentaris);
     const idSet = new Set(despesaIds);
 
     const preservedImputacions = imputacions.filter(imp => !idSet.has(imp.despesa_id));
@@ -903,6 +906,38 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       `Repartiment aplicat a ${despesaIds.length} factures (substitueix les imputacions prèvies): ${allocDesc}`,
       { comentaris }
     );
+    return { canviades: refusedRef.current ? 0 : despesaIds.length, excedides: 0 };
+  };
+
+  const afegirEnBloc = (
+    despesaIds: string[],
+    allocations: { projecte_id: string; percentatge: number }[],
+    comentaris?: string
+  ): { canviades: number; excedides: number } => {
+    const idSet = new Set(despesaIds);
+    const { imputacions: newImps, afegides, excedides } = afegirImputacionsEnBloc(
+      despeses.filter(d => idSet.has(d.id)),
+      imputacions.filter(imp => idSet.has(imp.despesa_id)),
+      allocations,
+      comentaris || "",
+      { now: new Date().toISOString(), usuari: currentUserEmail() }
+    );
+    if (afegides.length === 0) return { canviades: 0, excedides: excedides.length };
+    const changed = new Set(afegides);
+    const despesesUpdate = despeses.some(d => changed.has(d.id) && d.modificat_a3)
+      ? despeses.map(d => (changed.has(d.id) && d.modificat_a3 ? { ...d, modificat_a3: false } : d))
+      : undefined;
+    commit({ imputacions: [...imputacions.filter(imp => !changed.has(imp.despesa_id)), ...newImps], despeses: despesesUpdate });
+    if (refusedRef.current) return { canviades: 0, excedides: excedides.length };
+
+    const allocDesc = allocations.filter(a => a.projecte_id && a.percentatge > 0).map(a => `${a.projecte_id} (${a.percentatge}%)`).join(", ");
+    recordLog(
+      "imputacio",
+      `Imputació Massiva a Projectes (${afegides.length} factures, afegint)`,
+      `Afegit a les imputacions que ja tenien ${afegides.length} factures: ${allocDesc}.${excedides.length ? ` ${excedides.length} factures no s'han modificat perquè superarien el 100%.` : ""}`,
+      { comentaris }
+    );
+    return { canviades: afegides.length, excedides: excedides.length };
   };
 
   /**
