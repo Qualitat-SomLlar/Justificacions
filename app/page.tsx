@@ -236,6 +236,7 @@ export default function DashboardPage() {
 
         <div className="flex items-center space-x-3">
           <button
+            data-edicio
             onClick={() => setIsImportOpen(true)}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm transition-all"
           >
@@ -347,6 +348,21 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* A3 changes pending review */}
+      {modificadesA3Count > 0 && (
+        <div role="alert" className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
+          <div className="flex items-center space-x-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+            <p className="text-sm font-semibold text-amber-800">
+              L&apos;A3 ha canviat {modificadesA3Count} {modificadesA3Count === 1 ? "factura que està pendent" : "factures que estan pendents"} de revisar.
+            </p>
+          </div>
+          <Link href="/canvis" className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors whitespace-nowrap">
+            Revisar canvis
+          </Link>
+        </div>
+      )}
+
       {/* Budget alerts */}
       {budgetAlerts.length > 0 && (
         <div
@@ -380,7 +396,7 @@ export default function DashboardPage() {
           <div className="flex items-center space-x-3">
             <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
             <p className="text-sm font-semibold text-amber-800">
-              Hi ha {foraPeriodeCount} {foraPeriodeCount === 1 ? "imputació" : "imputacions"} de factures amb data fora del període de justificació del projecte ({foraPeriode.length} {foraPeriode.length === 1 ? "projecte" : "projectes"}).
+              Hi ha {foraPeriodeCount} {foraPeriodeCount === 1 ? "imputació" : "imputacions"} de factures amb data fora del període de justificació del projecte, pendents de revisar ({foraPeriode.length} {foraPeriode.length === 1 ? "projecte" : "projectes"}).
             </p>
           </div>
           <Link href="/informes?alertes=periode" className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors whitespace-nowrap">

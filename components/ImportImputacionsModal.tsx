@@ -3,8 +3,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, UploadCloud, X } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
-import { FilaTreball, FitxerTreball, planImportacio, readFitxerTreball, suggestProjectes } from "@/lib/imputacions_import";
+import { CanviImputacio, FilaTreball, FitxerTreball, ModeCostDiferent, planImportacio, readFitxerTreball, suggestProjectes } from "@/lib/imputacions_import";
 import { sortProjectes } from "@/lib/sort";
+import { importImputable } from "@/lib/sync_utils";
+import { idsPresentats } from "@/lib/presentada";
 
 const fmt = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Yield one frame so React can paint the spinner before the heavy synchronous read
@@ -33,6 +35,8 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
   const [isReading, setIsReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [acceptOverwrite, setAcceptOverwrite] = useState(false);
+  // What to do with the invoices whose cost in the file is not the one of A3: no default, someone has to choose
+  const [modeCost, setModeCost] = useState<ModeCostDiferent | "ometre" | "">("");
   const [done, setDone] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -63,6 +67,7 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
         setFitxer(result);
         setMapping(suggestProjectes(result.columnes, projectes));
         setAcceptOverwrite(false);
+        setModeCost("");
       }
     } catch (e) {
       console.error(e);
@@ -80,22 +85,37 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
   const senseAssignar = columnes.filter(c => !mapping[c.key]);
 
   const pla = useMemo(
-    () => (fitxer ? planImportacio(fitxer, despeses, imputacions, mapping) : null),
-    [fitxer, despeses, imputacions, mapping]
+    () => (fitxer ? planImportacio(fitxer, despeses, imputacions, mapping, modeCost === "import" ? "import" : "percentatge") : null),
+    [fitxer, despeses, imputacions, mapping, modeCost]
   );
+  const presentats = useMemo(() => idsPresentats(projectes), [projectes]);
 
   const stats = useMemo(() => {
     if (!pla) return null;
-    const noves = pla.canvis.filter(c => c.estat === "nova");
-    const sobreescriu = pla.canvis.filter(c => c.estat === "sobreescriu");
-    const iguals = pla.canvis.filter(c => c.estat === "igual");
+    // Invoices that would change the amounts of a project already submitted are left as they are
+    const tocaPresentat = (c: CanviImputacio) =>
+      c.estat !== "igual" &&
+      [...c.anteriors, ...c.allocations].some(x => {
+        if (!presentats.has(x.projecte_id)) return false;
+        const abans = c.anteriors.find(a => a.projecte_id === x.projecte_id);
+        const ara = c.allocations.find(a => a.projecte_id === x.projecte_id);
+        return Math.abs((abans?.import || 0) - (ara?.import || 0)) > 0.005 || Math.abs((abans?.percentatge || 0) - (ara?.percentatge || 0)) > 0.0001;
+      });
+    const bloquejades = pla.canvis.filter(tocaPresentat);
+    const bloq = new Set(bloquejades);
+    const costDiferent = pla.canvis.filter(c => c.costDiferent && !bloq.has(c) && (c.estat !== "igual" || modeCost === "import"));
+    const omeses = new Set(modeCost === "ometre" ? costDiferent : []);
+    const canvis = pla.canvis.filter(c => !bloq.has(c) && !omeses.has(c));
+    const noves = canvis.filter(c => c.estat === "nova");
+    const sobreescriu = canvis.filter(c => c.estat === "sobreescriu");
+    const iguals = canvis.filter(c => c.estat === "igual");
     const aplicar = [...noves, ...sobreescriu];
     const excedides = aplicar.filter(c => c.allocations.reduce((a, x) => a + x.percentatge, 0) > 100.005);
-    const costDiferent = aplicar.filter(c => c.costDiferent);
     const partidaDiferent = aplicar.filter(c => c.partidaDiferent);
     const importTotal = aplicar.reduce((a, c) => a + c.allocations.reduce((s, x) => s + x.import, 0), 0);
-    return { noves, sobreescriu, iguals, aplicar, excedides, costDiferent, partidaDiferent, importTotal };
-  }, [pla]);
+    return { noves, sobreescriu, iguals, aplicar, excedides, costDiferent, omeses, bloquejades, partidaDiferent, importTotal };
+  }, [pla, modeCost, presentats]);
+  const faltaTriarCost = !!stats && stats.costDiferent.length > 0 && modeCost === "";
 
   const projecteLabel = (id: string) => {
     const p = projectes.find(x => x.id === id);
@@ -104,11 +124,15 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
 
   const handleApply = () => {
     if (!pla || !stats || stats.aplicar.length === 0) return;
-    if (stats.sobreescriu.length > 0 && !acceptOverwrite) return;
+    if (faltaTriarCost || (stats.sobreescriu.length > 0 && !acceptOverwrite)) return;
     const avisos = [
       pla.noTrobades.length ? `${pla.noTrobades.length} files no s'han trobat a l'aplicatiu.` : "",
       pla.ambigues.length ? `${pla.ambigues.length} files ambigües no s'han importat.` : "",
       pla.senseProjecte.length ? `${pla.senseProjecte.length} files només tenien projectes sense correspondència.` : "",
+      stats.costDiferent.length
+        ? `${stats.costDiferent.length} factures tenien al fitxer un cost diferent del de l'A3: ${modeCost === "ometre" ? "no s'han importat" : modeCost === "import" ? "s'han imputat els imports del fitxer" : "s'han aplicat els percentatges del fitxer al cost de l'A3"}.`
+        : "",
+      stats.bloquejades.length ? `${stats.bloquejades.length} factures no s'han importat perquè canviarien imports de projectes amb la justificació presentada.` : "",
       stats.excedides.length ? `${stats.excedides.length} factures queden per sobre del 100%.` : "",
     ].filter(Boolean).join(" ");
     const desades = importImputacionsTreball(
@@ -267,14 +291,67 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
                   {stats.excedides.length > 0 && (
                     <p className="text-xs text-amber-700">{stats.excedides.length} factures quedaran per sobre del 100% (sortiran com a alerta d&apos;auditoria): {stats.excedides.slice(0, 15).map(c => c.despesa.ndoc_a3).join(", ")}{stats.excedides.length > 15 ? "…" : ""}</p>
                   )}
-                  {stats.costDiferent.length > 0 && (
-                    <p className="text-xs text-slate-600">{stats.costDiferent.length} factures tenen un cost diferent al fitxer i a l&apos;aplicatiu: l&apos;import s&apos;imputa igual i el percentatge es calcula sobre el cost de l&apos;aplicatiu.</p>
+                  {stats.bloquejades.length > 0 && (
+                    <p className="text-xs text-amber-700">{stats.bloquejades.length === 1 ? "1 factura no s'importarà perquè canviaria" : `${stats.bloquejades.length} factures no s'importaran perquè canviarien`} imports de projectes amb la justificació presentada: {stats.bloquejades.slice(0, 15).map(c => c.despesa.ndoc_a3).join(", ")}{stats.bloquejades.length > 15 ? "…" : ""}</p>
                   )}
                   {stats.partidaDiferent.length > 0 && (
                     <p className="text-xs text-slate-600">{stats.partidaDiferent.length} factures són en una altra partida a l&apos;aplicatiu; s&apos;imputen igualment.</p>
                   )}
                 </div>
               </section>
+
+              {/* Cost of the file different from A3 */}
+              {stats.costDiferent.length > 0 && (
+                <section className="space-y-2 p-4 rounded-xl border border-rose-200 bg-rose-50/50">
+                  <h4 className="text-sm font-bold text-rose-800 flex items-center space-x-1.5">
+                    <AlertTriangle className="w-4 h-4" />
+                    <span>El cost del fitxer no coincideix amb el de l&apos;A3 ({stats.costDiferent.length} {stats.costDiferent.length === 1 ? "factura" : "factures"})</span>
+                  </h4>
+                  <p className="text-xs text-rose-900">
+                    Si s&apos;importen els imports del fitxer tal com són, es pot imputar més (o menys) del que val la factura. Revisa-les i tria què cal fer abans d&apos;importar.
+                  </p>
+                  <div className="max-h-56 overflow-y-auto border border-rose-200 rounded-xl bg-white">
+                    <table className="w-full text-xs">
+                      <thead className="bg-rose-50 sticky top-0">
+                        <tr className="text-left text-rose-900">
+                          <th className="py-2 px-3">Doc A3</th>
+                          <th className="py-2 px-3">Partida</th>
+                          <th className="py-2 px-3 text-right">Cost al fitxer</th>
+                          <th className="py-2 px-3 text-right">Cost a l&apos;A3</th>
+                          <th className="py-2 px-3 text-right">Diferència</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rose-100">
+                        {stats.costDiferent.slice(0, 300).map(c => {
+                          const cost = importImputable(c.despesa);
+                          return (
+                            <tr key={c.despesa.id}>
+                              <td className="py-1.5 px-3 font-mono">{c.despesa.ndoc_a3}</td>
+                              <td className="py-1.5 px-3">{c.despesa.partida_id}</td>
+                              <td className="py-1.5 px-3 text-right whitespace-nowrap">{fmt(c.costFitxer)} €</td>
+                              <td className="py-1.5 px-3 text-right whitespace-nowrap font-semibold">{fmt(cost)} €</td>
+                              <td className="py-1.5 px-3 text-right whitespace-nowrap font-semibold text-rose-700">{c.costFitxer > cost ? "+" : ""}{fmt(c.costFitxer - cost)} €</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <fieldset className="space-y-1.5 text-sm text-slate-800">
+                    <legend className="text-xs font-bold text-slate-700 mb-1">Què es fa amb aquestes factures?</legend>
+                    {([
+                      ["percentatge", "Aplicar els percentatges del fitxer al cost de l'A3", "Recomanat: no es pot imputar més del que val la factura."],
+                      ["ometre", "No importar-les", "Es queden com estan, per revisar-les a mà."],
+                      ["import", "Imputar els imports del fitxer tal com són", "Pot deixar factures per sobre del 100%."],
+                    ] as const).map(([valor, titol, nota]) => (
+                      <label key={valor} className="flex items-start space-x-2">
+                        <input type="radio" name="mode-cost" checked={modeCost === valor} onChange={() => { setModeCost(valor); setAcceptOverwrite(false); }} className="mt-1" />
+                        <span>{titol} <span className="text-xs text-slate-500">{nota}</span></span>
+                      </label>
+                    ))}
+                  </fieldset>
+                </section>
+              )}
 
               {/* 3. Overwrites */}
               {stats.sobreescriu.length > 0 && (
@@ -322,7 +399,8 @@ export default function ImportImputacionsModal({ onClose }: { onClose: () => voi
           {fitxer && stats && (
             <button
               onClick={handleApply}
-              disabled={stats.aplicar.length === 0 || (stats.sobreescriu.length > 0 && !acceptOverwrite)}
+              title={faltaTriarCost ? "Tria què es fa amb les factures que tenen un cost diferent a l'A3" : undefined}
+              disabled={stats.aplicar.length === 0 || faltaTriarCost || (stats.sobreescriu.length > 0 && !acceptOverwrite)}
               className="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white"
             >
               Importar {stats.aplicar.length} factures

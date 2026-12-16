@@ -278,7 +278,7 @@ export default function PartidesPage() {
         </div>
 
         <button
-          onClick={openAddModal}
+          data-edicio onClick={openAddModal}
           className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition-all"
         >
           <Plus className="w-4 h-4" />
@@ -522,7 +522,7 @@ export default function PartidesPage() {
                       {/* Editar */}
                       <button
                         type="button"
-                        onClick={() => openEditModal(partida)}
+                        data-edicio onClick={() => openEditModal(partida)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors"
                         title="Modificar dades de la partida"
                         aria-label={`Modificar la partida ${partida.codi}`}
@@ -533,7 +533,7 @@ export default function PartidesPage() {
                       {/* Donar de Baixa o Reactivar */}
                       {isActiva ? (
                         <button
-                          onClick={() => openToggleBaixaModal(partida)}
+                          data-edicio onClick={() => openToggleBaixaModal(partida)}
                           className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/60 transition-colors"
                           title="Donar de baixa (no s'elimina cap dada)"
                         >
@@ -542,7 +542,7 @@ export default function PartidesPage() {
                         </button>
                       ) : (
                         <button
-                          onClick={() => openToggleBaixaModal(partida)}
+                          data-edicio onClick={() => openToggleBaixaModal(partida)}
                           className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 transition-colors"
                           title="Reactivar partida"
                         >
@@ -605,7 +605,7 @@ export default function PartidesPage() {
                     {partidaAliases.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setUnificarModal({ fetes: null })}
+                        data-edicio onClick={() => setUnificarModal({ fetes: null })}
                         title={partidaAliases.map(a => `${a.from} → ${a.to}`).join("\n")}
                         className="inline-flex items-center space-x-1 mr-3 px-2 py-1 rounded-md text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700"
                       >

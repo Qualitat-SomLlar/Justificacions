@@ -205,14 +205,14 @@ export default function ProjectesPage() {
 
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setIsSyncOpen(true)}
+            data-edicio onClick={() => setIsSyncOpen(true)}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-medium text-sm transition-all"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>Actualitzar des de l&apos;Excel</span>
           </button>
           <button
-            onClick={openAddModal}
+            data-edicio onClick={openAddModal}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm transition-all"
           >
             <Plus className="w-4 h-4" />
@@ -350,10 +350,15 @@ export default function ProjectesPage() {
                       }`}>
                         {proj.actiu ? "Actiu" : "Tancat"}
                       </span>
+                      {proj.justificacio_presentada && (
+                        <span className="block w-fit mx-auto mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800" title="Els imports imputats estan bloquejats. Es desmarca a Informes.">
+                          Justificació presentada
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right space-x-2">
                       <button
-                        onClick={() => openEditModal(proj)}
+                        data-edicio onClick={() => openEditModal(proj)}
                         className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
                         title="Editar projecte"
                         aria-label={`Editar projecte ${proj.codi}`}
@@ -362,7 +367,7 @@ export default function ProjectesPage() {
                       </button>
                       {proj.actiu ? (
                         <button
-                          onClick={() => handleToggleActiu(proj)}
+                          data-edicio onClick={() => handleToggleActiu(proj)}
                           className="p-1 text-slate-400 hover:text-amber-600 rounded transition-colors"
                           title="Desactivar (arxivar) projecte"
                           aria-label={`Desactivar projecte ${proj.codi}`}
@@ -371,7 +376,7 @@ export default function ProjectesPage() {
                         </button>
                       ) : (
                         <button
-                          onClick={() => handleToggleActiu(proj)}
+                          data-edicio onClick={() => handleToggleActiu(proj)}
                           className="inline-flex items-center space-x-1 px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded transition-colors"
                           title="Reactivar projecte"
                           aria-label={`Reactivar projecte ${proj.codi}`}

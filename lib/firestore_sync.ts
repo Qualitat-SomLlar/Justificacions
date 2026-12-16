@@ -237,3 +237,14 @@ export async function writeMigration(
     buckets: buckets.map(b => ({ bucket: b.bucket, count: b.items.length })),
   });
 }
+
+const PERMISOS_DOC = "_permisos";
+
+/** Who can edit (see lib/permisos.ts). onData receives null when the list has never been saved. */
+export function subscribePermisos(onData: (data: unknown) => void, onError: (error: Error) => void): Unsubscribe {
+  return onSnapshot(doc(db, COLLECTION_ROOT, PERMISOS_DOC), snap => onData(snap.exists() ? snap.data() : null), onError);
+}
+
+export async function writePermisos(data: { editors: string[]; actualitzat: string; usuari: string }): Promise<void> {
+  await setDoc(doc(db, COLLECTION_ROOT, PERMISOS_DOC), data);
+}

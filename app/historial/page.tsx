@@ -227,7 +227,7 @@ export default function HistorialPage() {
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          data-edicio onClick={() => setIsModalOpen(true)}
           className="inline-flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-sm transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -437,6 +437,7 @@ export default function HistorialPage() {
                     )}
 
                     <button
+                      data-edicio
                       onClick={() => {
                         if (confirm("Vols eliminar aquesta entrada de l'historial?\n\nQuedarà constància de l'eliminació en una nova entrada d'auditoria.")) {
                           deleteLogEntry(entry.id);
@@ -502,7 +503,7 @@ export default function HistorialPage() {
                         </div>
                       </div>
                       <button
-                        onClick={() => handleStartEditComment(entry)}
+                        data-edicio onClick={() => handleStartEditComment(entry)}
                         className="p-1 rounded text-amber-600 hover:text-amber-800 hover:bg-amber-100/50 transition-colors ml-2"
                         title="Modificar comentari"
                         aria-label="Modificar comentari"
@@ -513,7 +514,7 @@ export default function HistorialPage() {
                   ) : (
                     <div className="flex items-center justify-between">
                       <button
-                        onClick={() => handleStartEditComment(entry)}
+                        data-edicio onClick={() => handleStartEditComment(entry)}
                         className="inline-flex items-center space-x-1.5 text-xs font-medium text-slate-400 hover:text-emerald-600 transition-colors py-1"
                       >
                         <Plus className="w-3.5 h-3.5" />

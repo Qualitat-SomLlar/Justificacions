@@ -535,6 +535,15 @@ export default function ImportModal({ onClose }: ImportModalProps) {
                 </div>
               )}
 
+              {(summary.imputacionsPresentades ?? 0) > 0 && (
+                <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start space-x-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+                  <span>
+                    L&apos;A3 ha canviat el cost de factures de projectes amb la <strong>justificació presentada</strong> ({summary.projectesPresentatsAfectats!.join(", ")}). Es manté l&apos;import presentat a <strong>{summary.imputacionsPresentades}</strong> {summary.imputacionsPresentades === 1 ? "imputació" : "imputacions"}: reviseu-ho a «Canvis A3».
+                  </span>
+                </div>
+              )}
+
               {(summary.orfesEliminades ?? 0) + (summary.orfesAmbImputacions ?? 0) > 0 && (
                 <div role="alert" className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start space-x-2">
                   <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -560,6 +569,9 @@ export default function ImportModal({ onClose }: ImportModalProps) {
                   <p className={`text-xl font-black ${summary.facturesModificades > 0 ? "text-amber-600" : "text-slate-700"}`}>
                     {summary.facturesModificades}
                   </p>
+                  {summary.facturesModificades > 0 && (
+                    <Link href="/canvis" onClick={onClose} className="text-[11px] font-semibold text-amber-800 hover:underline">Veure què ha canviat</Link>
+                  )}
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <span className="text-slate-500 font-semibold uppercase text-[10px]">Sense Correspondència</span>

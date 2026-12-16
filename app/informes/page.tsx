@@ -2,12 +2,12 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ClipboardList, Download, FileSpreadsheet, Loader2, Pencil } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertTriangle, Check, ClipboardList, Download, FileSpreadsheet, Link2, Loader2, Lock, LockOpen, Pencil } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
-import { buildInformeProjecte, foraPeriodePerProjecte } from "@/lib/informes";
+import { buildInformeProjecte, exerciciInforme, foraPeriodePerProjecte, InformeFila } from "@/lib/informes";
 import { exportInformeProjecteExcel } from "@/lib/informe_exporter";
-import { formatDateCa, formatPeriode } from "@/lib/periode";
+import { formatDateCa, formatPeriode, parsePeriode } from "@/lib/periode";
 import { Execucio } from "@/lib/pressupost";
 import { compareText } from "@/lib/sort";
 import { comparativaPressupost } from "@/lib/pressupost_linies";
@@ -25,7 +25,11 @@ const ESTAT_STYLE: Record<Execucio["estat"], { label: string; bar: string; badge
 };
 
 function InformesContent() {
-  const { despeses, imputacions, projectes, partides, activeExercici, isLoading } = useJustificacions();
+  const {
+    despeses, imputacions, projectes, partides, activeExercici, setActiveExercici, isLoading,
+    altresExercicis, demanarAltresExercicis, setJustificacioPresentada, revisarForaPeriode,
+  } = useJustificacions();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const projecteParam = searchParams.get("projecte");
   const alertesPeriode = searchParams.get("alertes") === "periode";
@@ -35,14 +39,28 @@ function InformesContent() {
   const [editingPressupost, setEditingPressupost] = useState(false);
   const [importingPressupostos, setImportingPressupostos] = useState(false);
 
+  // Invoices of the exercicis next to this one: they may belong to a project of this report
+  useEffect(() => {
+    demanarAltresExercicis(true);
+    return () => demanarAltresExercicis(false);
+  }, []);
+  const altres = useMemo(() => (Array.isArray(altresExercicis) ? altresExercicis : []), [altresExercicis]);
+
   // Projects with imputations (any state) plus the active ones; the rest have nothing to report
-  const imputedIds = useMemo(() => new Set(imputacions.map(i => i.projecte_id)), [imputacions]);
+  const imputedIds = useMemo(() => new Set([...imputacions, ...altres.flatMap(a => a.imputacions)].map(i => i.projecte_id)), [imputacions, altres]);
   const options = useMemo(
     () => projectes.filter(p => p.actiu || imputedIds.has(p.id)).sort((a, b) => compareText(a.codi, b.codi) || compareText(a.financador, b.financador)),
     [projectes, imputedIds]
   );
 
-  const alerts = useMemo(() => foraPeriodePerProjecte(projectes, despeses, imputacions), [projectes, despeses, imputacions]);
+  // Same invoices as the report of each project: those of another exercici count if they go in this one
+  const alerts = useMemo(() => {
+    const periodes = new Map(projectes.map(p => [p.id, parsePeriode(p.dates_text)]));
+    const daltres = altres.flatMap(a =>
+      a.imputacions.filter(i => exerciciInforme(periodes.get(i.projecte_id) ?? null, a.exercici) === activeExercici)
+    );
+    return foraPeriodePerProjecte(projectes, [...despeses, ...altres.flatMap(a => a.despeses)], [...imputacions, ...daltres]);
+  }, [projectes, despeses, imputacions, altres, activeExercici]);
 
   // Initial selection: ?projecte=, else the first project with period alerts (?alertes=periode), else the first with imputations
   useEffect(() => {
@@ -56,8 +74,8 @@ function InformesContent() {
 
   const projecte = options.find(p => p.id === selectedId) || null;
   const informe = useMemo(
-    () => (projecte ? buildInformeProjecte(projecte, despeses, imputacions, partides) : null),
-    [projecte, despeses, imputacions, partides]
+    () => (projecte ? buildInformeProjecte(projecte, despeses, imputacions, partides, activeExercici, altres) : null),
+    [projecte, despeses, imputacions, partides, activeExercici, altres]
   );
 
   const comparativa = useMemo(() => {
@@ -66,6 +84,30 @@ function InformesContent() {
   }, [informe]);
 
   const files = informe ? (nomesForaPeriode ? informe.files.filter(f => f.foraPeriode) : informe.files) : [];
+
+  const presentada = projecte?.justificacio_presentada;
+  const pendentsPeriode = informe ? informe.files.filter(f => f.foraPeriode && !f.foraPeriodeRevisat) : [];
+  const importsDiferents = informe ? informe.files.filter(f => f.importActualitzat !== null) : [];
+  // Exercici whose report has the invoices of this one (a 2026 project looked at from 2027)
+  const exerciciDelInforme = informe ? exerciciInforme(informe.periode, activeExercici) : activeExercici;
+
+  const revisar = (quines: InformeFila[], revisat: boolean) => {
+    if (projecte) revisarForaPeriode(quines.map(f => ({ imputacio_id: f.imputacio_id, exercici: f.exercici })), projecte.id, revisat);
+  };
+
+  const handlePresentada = () => {
+    if (!projecte || !informe) return;
+    const text = presentada
+      ? `Vols desmarcar la justificació de ${projecte.codi} com a presentada?\n\nEls seus imports es podran tornar a modificar.`
+      : `Vols marcar la justificació de ${projecte.codi} com a presentada?\n\nEs bloquejaran els ${informe.files.length} imports imputats (${fmtEur(informe.total)} €): no els podrà canviar ningú ni una nova càrrega de l'A3 fins que es desmarqui.`;
+    if (confirm(text)) setJustificacioPresentada(projecte.id, !presentada);
+  };
+
+  // Linking an invoice of another exercici is imputing it to this project in its own exercici
+  const anarAExercici = (exercici: number) => {
+    setActiveExercici(exercici);
+    router.push("/despeses?filter=pendent");
+  };
 
   const handleDownload = () => {
     if (!informe) return;
@@ -104,7 +146,8 @@ function InformesContent() {
         </div>
         <button
           onClick={handleDownload}
-          disabled={!informe || informe.files.length === 0}
+          disabled={!informe || informe.files.length === 0 || altresExercicis === null}
+          title={altresExercicis === null ? "Carregant les factures d'altres exercicis…" : undefined}
           className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium text-sm shadow-sm transition-all"
         >
           <Download className="w-4 h-4" />
@@ -166,7 +209,56 @@ function InformesContent() {
             Període: <strong className="text-slate-700">{formatPeriode(informe?.periode ?? null)}</strong>
           </span>
         )}
+        {projecte && (
+          <button
+            data-edicio
+            onClick={handlePresentada}
+            className={`sm:ml-auto inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
+              presentada ? "border-slate-300 text-slate-700 hover:bg-slate-50" : "border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100"
+            }`}
+          >
+            {presentada ? <LockOpen className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            <span>{presentada ? "Desmarcar com a presentada" : "Marcar com a presentada"}</span>
+          </button>
+        )}
       </div>
+
+      {presentada && (
+        <div role="status" className="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sm text-sky-900 flex items-start space-x-2">
+          <Lock className="w-4 h-4 flex-shrink-0 mt-0.5" />
+          <span>
+            <strong>Justificació presentada</strong> (marcada el {formatDateCa(presentada.data.slice(0, 10))}{presentada.usuari ? ` per ${presentada.usuari}` : ""}). Els imports imputats estan bloquejats.
+          </span>
+        </div>
+      )}
+
+      {importsDiferents.length > 0 && (
+        <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-900 space-y-1">
+          <p className="font-semibold flex items-center space-x-2">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <span>{importsDiferents.length === 1 ? "1 factura té" : `${importsDiferents.length} factures tenen`} ara un cost que no correspon a l&apos;import imputat</span>
+          </p>
+          <ul className="text-xs list-disc pl-10">
+            {importsDiferents.slice(0, 10).map(f => (
+              <li key={f.imputacio_id}>{f.despesa.ndoc_a3}: imputat {fmtEur(f.import)} €; amb el cost actual serien {fmtEur(f.importActualitzat!)} €</li>
+            ))}
+            {importsDiferents.length > 10 && <li>i {importsDiferents.length - 10} més</li>}
+          </ul>
+        </div>
+      )}
+
+      {altresExercicis === "error" && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+          No s&apos;han pogut llegir les factures d&apos;altres exercicis: si el projecte en té, no surten en aquest informe.
+        </div>
+      )}
+
+      {informe && exerciciDelInforme !== activeExercici && informe.files.length > 0 && (
+        <div role="status" className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm">
+          El període d&apos;aquest projecte no inclou el {activeExercici}: aquestes factures també surten a l&apos;informe de l&apos;exercici {exerciciDelInforme}.{" "}
+          <button onClick={() => setActiveExercici(exerciciDelInforme)} className="font-semibold text-emerald-700 hover:underline">Veure&apos;l</button>
+        </div>
+      )}
 
       {informe && (
         <>
@@ -218,9 +310,14 @@ function InformesContent() {
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-1">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Fora de període</span>
-              <p className={`text-2xl font-black ${informe.foraPeriode.count > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+              <p className={`text-2xl font-black ${informe.foraPeriode.pendents > 0 ? "text-amber-600" : "text-emerald-600"}`}>
                 {informe.foraPeriode.count}
               </p>
+              {informe.foraPeriode.count > 0 && (
+                <p className="text-xs font-semibold text-slate-700">
+                  {informe.foraPeriode.pendents > 0 ? `${informe.foraPeriode.pendents} per revisar` : "Totes revisades"}
+                </p>
+              )}
               <p className="text-xs text-slate-500">
                 {informe.periode
                   ? informe.foraPeriode.count > 0
@@ -239,11 +336,11 @@ function InformesContent() {
                 <p className="text-xs text-slate-500">Per categoria del pressupost: compromès, imputat a la web, justificat fora i desviació.</p>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => setImportingPressupostos(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                <button data-edicio onClick={() => setImportingPressupostos(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>Importar de l&apos;Excel</span>
                 </button>
-                <button onClick={() => setEditingPressupost(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                <button data-edicio onClick={() => setEditingPressupost(true)} className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
                   <Pencil className="w-3.5 h-3.5" />
                   <span>{comparativa ? "Editar" : "Definir"}</span>
                 </button>
@@ -363,7 +460,20 @@ function InformesContent() {
           {/* Detail */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900">Factures imputades</h2>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Factures imputades</h2>
+                {informe.altresExercicis.count > 0 && (
+                  <p className="text-xs text-slate-500">
+                    Inclou {informe.altresExercicis.count} {informe.altresExercicis.count === 1 ? "factura d'un altre exercici" : "factures d'altres exercicis"} ({fmtEur(informe.altresExercicis.total)} €).
+                  </p>
+                )}
+              </div>
+              {pendentsPeriode.length > 1 && (
+                <button data-edicio onClick={() => revisar(pendentsPeriode, true)} className="ml-auto inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-900">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Marcar les {pendentsPeriode.length} fora de període com a revisades</span>
+                </button>
+              )}
               <label className="inline-flex items-center space-x-2 text-xs font-semibold text-slate-600 cursor-pointer">
                 <input
                   type="checkbox"
@@ -383,19 +493,36 @@ function InformesContent() {
                     <th className="pb-2 pr-3">Proveïdor</th>
                     <th className="pb-2 pr-3">Partida</th>
                     <th className="pb-2 pr-3 text-right">Total factura</th>
+                    <th className="pb-2 pr-3 text-right" title="Base + IVA de la part de la factura que va a aquesta partida">Cost partida</th>
                     <th className="pb-2 pr-3 text-right">%</th>
                     <th className="pb-2 text-right">Imputat</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {files.map(f => (
-                    <tr key={`${f.despesa.id}`} className={f.foraPeriode ? "bg-amber-50/70" : ""}>
+                    <tr key={`${f.exercici}_${f.imputacio_id}`} className={f.foraPeriode && !f.foraPeriodeRevisat ? "bg-amber-50/70" : ""}>
                       <td className="py-2 pr-3 whitespace-nowrap">
                         {formatDateCa(f.despesa.data_emissio)}
                         {f.foraPeriode && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[10px] font-bold uppercase" title="Data fora del període de justificació del projecte">
-                            Fora de període
+                          <span className="ml-2 inline-flex items-center gap-1.5 align-middle">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${f.foraPeriodeRevisat ? "bg-slate-200 text-slate-700" : "bg-amber-200 text-amber-900"}`}
+                              title="Data fora del període de justificació del projecte"
+                            >
+                              Fora de període{f.foraPeriodeRevisat ? " · revisat" : ""}
+                            </span>
+                            <button
+                              data-edicio
+                              onClick={() => revisar([f], !f.foraPeriodeRevisat)}
+                              className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                              aria-label={`${f.foraPeriodeRevisat ? "Desfer la revisió de" : "Marcar com a revisada"} ${f.despesa.ndoc_a3}`}
+                            >
+                              {f.foraPeriodeRevisat ? "Desfer" : "Marcar revisat"}
+                            </button>
                           </span>
+                        )}
+                        {f.exercici !== activeExercici && (
+                          <span className="block w-fit mt-1 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">Exercici {f.exercici}</span>
                         )}
                       </td>
                       <td className="py-2 pr-3">
@@ -404,20 +531,37 @@ function InformesContent() {
                       </td>
                       <td className="py-2 pr-3 text-slate-700">{f.despesa.proveidor}</td>
                       <td className="py-2 pr-3 text-slate-600">{f.partida_id}</td>
-                      <td className="py-2 pr-3 text-right text-slate-600">{fmtEur(f.despesa.total_factura)} €</td>
+                      <td className="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">
+                        {fmtEur(f.total_factura)} €
+                        {f.repartida && <span className="block text-[10px] font-semibold text-violet-700" title="La factura està repartida en diverses línies; aquest és el total de tota la factura">Factura repartida</span>}
+                      </td>
+                      <td className="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">{fmtEur(f.despesa.cost_total)} €</td>
                       <td className="py-2 pr-3 text-right text-slate-600">{fmtPct(f.percentatge)}%</td>
                       <td className="py-2 text-right font-bold text-slate-900">{fmtEur(f.import)} €</td>
                     </tr>
                   ))}
                   {files.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-6 text-center text-slate-400 text-sm">
+                      <td colSpan={8} className="py-6 text-center text-slate-400 text-sm">
                         {nomesForaPeriode ? "Cap factura fora de període." : "Cap factura imputada a aquest projecte."}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+            <div data-edicio className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center gap-2">
+              <Link2 className="w-4 h-4 text-slate-500" />
+              <span>
+                Per vincular una factura d&apos;un altre exercici (per exemple, l&apos;auditoria facturada l&apos;any següent), imputa-la a {informe.projecte.codi} des del seu exercici: sortirà en aquest informe.
+              </span>
+              {[activeExercici - 1, activeExercici + 1]
+                .filter(y => exerciciInforme(informe.periode, y) === activeExercici && !presentada)
+                .map(y => (
+                  <button key={y} onClick={() => anarAExercici(y)} className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700">
+                    Anar a les factures del {y}
+                  </button>
+                ))}
             </div>
           </div>
         </>

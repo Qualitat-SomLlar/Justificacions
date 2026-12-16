@@ -8,6 +8,8 @@ Provat a mà a l'aplicació en marxa, sense Firestore: importació d'A3 (full i 
 
 Pressupost, període i informes (secció 7b), provat també en local amb tres projectes inventats: avisos de pressupost i de període en imputar (individual i en bloc), columna i avisos del panell, pantalla d'informes, filtre i descàrrega de l'Excel.
 
+Canvis de l'A3, justificació presentada, factures d'un altre exercici, avís de cost diferent i permisos (seccions 7c i 7d), provat en local el 16/12/2026 amb dades inventades. Les regles noves de Firestore **no** s'han pogut provar en local.
+
 **Encara cal fer vosaltres**, perquè necessiten Firebase i comptes reals: la secció 1 (accés amb Google), la 2 (migració), la 5 (dos usuaris) i la comprovació de l'Excel exportat obert amb Excel.
 
 ## 0. Preparació (una sola vegada)
@@ -76,6 +78,20 @@ Pressupost, període i informes (secció 7b), provat també en local amb tres pr
 - [ ] *Informes* mostra, per a un projecte, el total per partida, l'execució i el detall, amb les factures fora de període marcades i el filtre «Només fora de període».
 - [ ] L'Excel de l'informe s'obre bé amb Excel i el full *Resum* coincideix amb la pantalla.
 - [ ] Comproveu que la data que es compara és la que voleu: es fa servir la **data d'emissió** de la factura, no la de pagament.
+
+## 7c. Canvis de l'A3, justificació presentada i altres exercicis
+
+- [ ] Després de pujar un Excel d'A3 amb el pis, el proveïdor o un import canviats, *Canvis A3* mostra el valor anterior i el nou; en marcar-los com a revisats desapareixen i queda a l'historial.
+- [ ] Amb la justificació d'un projecte marcada com a presentada, el seu import no es pot canviar des de la imputació, en bloc ni des de l'Excel de treball, i una càrrega de l'A3 el manté i avisa de la diferència.
+- [ ] Una factura del 2027 imputada a un projecte que acaba el 2026 surt a l'informe 2026 del projecte, amb l'etiqueta de l'exercici, i a l'Excel.
+- [ ] Marcar com a revisat un avís de fora de període el treu del panell; *Desfer* el torna a posar.
+- [ ] L'Excel de treball amb un cost diferent del de l'A3 no es pot importar fins que es tria què fer.
+
+## 7d. Permisos
+
+- [ ] Abans de desar cap llista, tothom continua podent editar.
+- [ ] Publicades les regles i desada la llista, un compte que no hi és veu «Mode consulta», sense botons d'edició, i pot descarregar.
+- [ ] Amb aquest compte, una escriptura directa a Firestore és rebutjada (simulador de regles de la consola de Firebase).
 
 ## 8. Catàleg i historial
 

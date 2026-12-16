@@ -26,7 +26,9 @@ export function buildImputacions(
   despesaId: string,
   totalImputable: number | undefined,
   allocations: AllocationInput[],
-  meta: ImputacioMeta
+  meta: ImputacioMeta,
+  /** Projects already submitted, see below */
+  congelats: Set<string> = new Set()
 ): Imputacio[] {
   const byProject = new Map<string, Imputacio>();
   for (const a of allocations) {
@@ -49,7 +51,11 @@ export function buildImputacions(
   if (totalImputable !== undefined && result.length > 0 && percentCents(totalPercent) === 10000) {
     const last = result[result.length - 1];
     const others = result.slice(0, -1).reduce((acc, i) => acc + i.import, 0);
-    last.import = round2(totalImputable - others);
+    const resta = round2(totalImputable - others);
+    // With a submitted project whose amount no longer matches the cost, the difference is not a
+    // rounding one: it stays visible instead of going to another project
+    const arrodoniment = Math.abs(resta - last.import) <= 0.05;
+    if (arrodoniment || !result.some(i => congelats.has(i.projecte_id))) last.import = resta;
   }
   return result;
 }
@@ -109,7 +115,8 @@ export function afegirImputacionsEnBloc(
   existents: Imputacio[],
   allocations: { projecte_id: string; percentatge: number }[],
   observacions: string,
-  meta: ImputacioMeta
+  meta: ImputacioMeta,
+  congelats: Set<string> = new Set()
 ): { imputacions: Imputacio[]; afegides: string[]; excedides: string[] } {
   const perDespesa = new Map<string, Imputacio[]>();
   for (const imp of existents) perDespesa.set(imp.despesa_id, [...(perDespesa.get(imp.despesa_id) || []), imp]);
@@ -130,7 +137,7 @@ export function afegirImputacionsEnBloc(
       ...actuals.map(i => ({ projecte_id: i.projecte_id, percentatge: i.percentatge, import: i.import, observacions: i.observacions })),
       ...noves.map(a => ({ projecte_id: a.projecte_id, percentatge: a.percentatge, import: round2((a.percentatge / 100) * base), observacions })),
     ];
-    const result = buildImputacions(d.id, base, rows, meta);
+    const result = buildImputacions(d.id, base, rows, meta, congelats);
     // Lines that were already there keep their date and author unless the new percentage was added to them
     const tocats = new Set(noves.map(a => a.projecte_id));
     for (const imp of result) {
@@ -150,12 +157,14 @@ export function afegirImputacionsEnBloc(
 export function recalcImputacionsForTotals(
   imputacions: Imputacio[],
   changedTotals: Map<string, number>,
-  now: string
+  now: string,
+  /** Projects already submitted: their amounts stay as they are (and the others don't absorb the difference) */
+  congelats: Set<string> = new Set()
 ): Imputacio[] | undefined {
   if (changedTotals.size === 0) return undefined;
   const updated = imputacions.map(imp => {
     const newTotal = changedTotals.get(imp.despesa_id);
-    if (newTotal === undefined) return imp;
+    if (newTotal === undefined || congelats.has(imp.projecte_id)) return imp;
     return { ...imp, import: round2((imp.percentatge / 100) * newTotal), data_actualitzacio: now };
   });
 
@@ -165,6 +174,7 @@ export function recalcImputacionsForTotals(
     byDespesa.set(imp.despesa_id, [...(byDespesa.get(imp.despesa_id) || []), i]);
   });
   for (const [despesaId, idxs] of byDespesa.entries()) {
+    if (idxs.some(i => congelats.has(updated[i].projecte_id))) continue;
     const pct = round2(idxs.reduce((acc, i) => acc + updated[i].percentatge, 0));
     if (percentCents(pct) !== 10000) continue;
     const lastIdx = idxs[idxs.length - 1];
@@ -172,4 +182,14 @@ export function recalcImputacionsForTotals(
     updated[lastIdx] = { ...updated[lastIdx], import: round2(changedTotals.get(despesaId)! - others) };
   }
   return updated;
+}
+
+/**
+ * Saving an imputation again builds its lines from scratch: the «outside the period» reviews of the
+ * lines that stay are carried over (a review stops counting by itself if the date or period change).
+ */
+export function conservarRevisions(prev: Imputacio[], next: Imputacio[]): Imputacio[] {
+  const revisades = new Map(prev.filter(i => i.fora_periode_revisat).map(i => [i.id, i.fora_periode_revisat]));
+  if (revisades.size === 0) return next;
+  return next.map(i => (revisades.has(i.id) && !i.fora_periode_revisat ? { ...i, fora_periode_revisat: revisades.get(i.id) } : i));
 }

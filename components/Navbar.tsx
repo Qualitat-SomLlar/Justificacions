@@ -21,6 +21,9 @@ import {
   CloudOff,
   ClipboardList,
   MonitorDown,
+  GitCompareArrows,
+  ShieldCheck,
+  Eye,
   CheckCircle2,
   X
 } from "lucide-react";
@@ -32,7 +35,7 @@ import MigrationModal from "./MigrationModal";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { despeses, activeExercici, setActiveExercici, exportToExcel, cloudStatus, syncError, clearSyncError } = useJustificacions();
+  const { despeses, activeExercici, setActiveExercici, exportToExcel, cloudStatus, syncError, clearSyncError, modeConsulta } = useJustificacions();
   const { user, logout, canLinkMicrosoft, linkMicrosoft } = useAuth();
   const [linking, setLinking] = useState(false);
   const [linkResult, setLinkResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -49,14 +52,16 @@ export default function Navbar() {
   const [isMigrationOpen, setIsMigrationOpen] = useState(false);
   const canInstallApp = useCanInstallApp();
 
-  const { pendingCount, alertCount } = useMemo(() => {
+  const { pendingCount, alertCount, canvisCount } = useMemo(() => {
     let pending = 0;
     let alerts = 0;
+    let canvis = 0;
     for (const d of despeses) {
       if (d.estat === "pendent") pending++;
-      if (d.estat === "excedida" || d.modificat_a3) alerts++;
+      if (d.estat === "excedida") alerts++;
+      if (d.modificat_a3) canvis++;
     }
-    return { pendingCount: pending, alertCount: alerts };
+    return { pendingCount: pending, alertCount: alerts, canvisCount: canvis };
   }, [despeses]);
 
   // Exercici options: current year + 1 down to current year - 3, always including the active one
@@ -85,12 +90,21 @@ export default function Navbar() {
       badgeColor: "bg-amber-100 text-amber-800",
       badgeTitle: `${pendingCount} despeses pendents d'imputar`
     },
+    {
+      href: "/canvis",
+      label: "Canvis A3",
+      icon: GitCompareArrows,
+      badge: canvisCount > 0 ? canvisCount : null,
+      badgeColor: "bg-rose-100 text-rose-800",
+      badgeTitle: `${canvisCount} factures canviades a l'A3 pendents de revisar`
+    },
     { href: "/matriu", label: "Matriu Justificativa", icon: Table2 },
     { href: "/informes", label: "Informes", icon: ClipboardList },
     { href: "/projectes", label: "Projectes", icon: Briefcase },
     { href: "/partides", label: "Partides", icon: FolderTree },
     { href: "/equivalencies", label: "Equivalències A3", icon: ArrowLeftRight },
     { href: "/historial", label: "Historial de Canvis", icon: History },
+    { href: "/permisos", label: "Permisos", icon: ShieldCheck },
   ];
 
   return (
@@ -134,6 +148,7 @@ export default function Navbar() {
 
               {/* Upload A3 button */}
               <button
+                data-edicio
                 onClick={() => setIsImportOpen(true)}
                 className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-all"
               >
@@ -239,7 +254,7 @@ export default function Navbar() {
                   {item.href === "/despeses" && alertCount > 0 && (
                     <span
                       className={`px-1.5 rounded-full text-[10px] sm:text-[11px] font-semibold inline-flex items-center ${isActive ? "bg-white/90 text-rose-800" : "bg-rose-100 text-rose-800"}`}
-                      title={`${alertCount} despeses amb alertes (excedides o modificades a l'A3)`}
+                      title={`${alertCount} despeses imputades per sobre del 100%`}
                       aria-label={`${alertCount} alertes`}
                     >
                       <AlertTriangle className="w-3 h-3 mr-0.5" aria-hidden="true" />
@@ -264,6 +279,12 @@ export default function Navbar() {
             >
               Revisar i migrar
             </button>
+          </div>
+        )}
+        {modeConsulta && (
+          <div className="border-t border-sky-200 bg-sky-50 px-4 py-1.5 text-xs text-sky-900 flex items-center justify-center gap-2">
+            <Eye className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Mode consulta: el teu compte pot veure i descarregar, però no fer canvis.</span>
           </div>
         )}
         {cloudStatus === "local" && (
