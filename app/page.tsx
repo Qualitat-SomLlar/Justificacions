@@ -196,7 +196,7 @@ export default function DashboardPage() {
       <div className="space-y-8" aria-busy="true" aria-live="polite">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900">
-            Panell de Control de Justificacions
+            Quadre de comandament de Justificacions
           </h1>
           <p className="text-sm text-slate-500 mt-1 flex items-center space-x-2">
             <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -227,7 +227,7 @@ export default function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900">
-            Panell de Control de Justificacions
+            Quadre de comandament de Justificacions
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Exercici fiscal <strong className="text-slate-800">{activeExercici}</strong> &mdash; Seguiment pressupostari i control d'imputacions a subvencions.
