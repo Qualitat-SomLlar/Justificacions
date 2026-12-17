@@ -986,7 +986,7 @@ function DespesesContent() {
                             {d.modificat_a3 && (
                               <div className="mt-0.5 p-1.5 rounded bg-amber-50 border border-amber-200">
                                 <span className="text-amber-800 text-[10px] font-bold font-sans">Modificat A3</span>
-                                <CanvisA3Llista canvis={d.canvis_a3} compacte />
+                                <CanvisA3Llista canvis={d.canvis_a3} compacte actual={d} />
                               </div>
                             )}
                             {avisosFactura(d)}
@@ -1204,7 +1204,7 @@ function DespesesContent() {
                       {despesa.modificat_a3 && (
                         <div className="mt-1 p-1.5 rounded bg-amber-50 border border-amber-200">
                           <span className="text-amber-800 text-[10px] font-bold">Modificat A3</span>
-                          <CanvisA3Llista canvis={despesa.canvis_a3} compacte />
+                          <CanvisA3Llista canvis={despesa.canvis_a3} compacte actual={despesa} />
                         </div>
                       )}
                       {avisosFactura(despesa)}

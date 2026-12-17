@@ -281,7 +281,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
           {despesaActual.modificat_a3 && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
               <p className="text-xs font-bold text-amber-900 mb-1">L&apos;A3 ha canviat aquesta factura (en guardar la imputació quedarà revisada)</p>
-              <CanvisA3Llista canvis={despesaActual.canvis_a3} />
+              <CanvisA3Llista canvis={despesaActual.canvis_a3} actual={despesaActual} />
             </div>
           )}
 
