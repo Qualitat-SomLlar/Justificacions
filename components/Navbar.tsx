@@ -22,7 +22,6 @@ import {
   ClipboardList,
   MonitorDown,
   GitCompareArrows,
-  ShieldCheck,
   Eye,
   CheckCircle2,
   X
@@ -87,8 +86,7 @@ export default function Navbar() {
     { href: "/projectes", label: "Projectes", icon: Briefcase },
     { href: "/partides", label: "Partides", icon: FolderTree },
     { href: "/equivalencies", label: "Equivalències A3", icon: ArrowLeftRight },
-    { href: "/historial", label: "Historial de Canvis", icon: History },
-    { href: "/permisos", label: "Permisos", icon: ShieldCheck },
+    { href: "/historial", label: "Historial i Permisos", icon: History },
   ];
 
   return (
