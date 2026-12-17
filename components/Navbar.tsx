@@ -212,7 +212,7 @@ export default function Navbar() {
 
         {/* Row 2: sections. They wrap onto another line instead of going off the right edge */}
         <nav aria-label="Seccions" className="border-t border-slate-200 bg-slate-50">
-          <div className="w-full max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-1.5">
+          <div className="w-full max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-center gap-1.5">
             {navItems.map(item => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
@@ -221,7 +221,7 @@ export default function Navbar() {
                   key={item.href}
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                  className={`flex items-center justify-center grow max-w-[14rem] gap-1.5 px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
                     isActive ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                   }`}
                 >
