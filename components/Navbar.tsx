@@ -52,17 +52,8 @@ export default function Navbar() {
   const [isMigrationOpen, setIsMigrationOpen] = useState(false);
   const canInstallApp = useCanInstallApp();
 
-  const { pendingCount, alertCount, canvisCount } = useMemo(() => {
-    let pending = 0;
-    let alerts = 0;
-    let canvis = 0;
-    for (const d of despeses) {
-      if (d.estat === "pendent") pending++;
-      if (d.estat === "excedida") alerts++;
-      if (d.modificat_a3) canvis++;
-    }
-    return { pendingCount: pending, alertCount: alerts, canvisCount: canvis };
-  }, [despeses]);
+  // The other warnings are only on the Panell Global
+  const canvisCount = useMemo(() => despeses.filter(d => d.modificat_a3).length, [despeses]);
 
   // Exercici options: current year + 1 down to current year - 3, always including the active one
   const exerciciOptions = useMemo(() => {
@@ -82,14 +73,7 @@ export default function Navbar() {
     badgeTitle?: string;
   }[] = [
     { href: "/", label: "Panell Global", icon: LayoutDashboard },
-    { 
-      href: "/despeses", 
-      label: "Despeses i Imputació", 
-      icon: Receipt,
-      badge: pendingCount > 0 ? pendingCount : null,
-      badgeColor: "bg-amber-100 text-amber-800",
-      badgeTitle: `${pendingCount} despeses pendents d'imputar`
-    },
+    { href: "/despeses", label: "Despeses i Imputació", icon: Receipt },
     {
       href: "/canvis",
       label: "Canvis A3",
@@ -249,16 +233,6 @@ export default function Navbar() {
                       title={item.badgeTitle}
                     >
                       {item.badge}
-                    </span>
-                  )}
-                  {item.href === "/despeses" && alertCount > 0 && (
-                    <span
-                      className={`px-1.5 rounded-full text-[10px] sm:text-[11px] font-semibold inline-flex items-center ${isActive ? "bg-white/90 text-rose-800" : "bg-rose-100 text-rose-800"}`}
-                      title={`${alertCount} despeses imputades per sobre del 100%`}
-                      aria-label={`${alertCount} alertes`}
-                    >
-                      <AlertTriangle className="w-3 h-3 mr-0.5" aria-hidden="true" />
-                      {alertCount}
                     </span>
                   )}
                 </Link>
