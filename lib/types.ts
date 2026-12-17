@@ -28,11 +28,22 @@ export interface Despesa {
   correccio?: CorreccioDespesa;
   partida_id: string;
   partida_nom?: string;
+  /** A3 changed the invoice and nobody has reviewed it yet */
   modificat_a3?: boolean;
+  /** What A3 changed since the last review (empty for changes detected before the detail was kept) */
+  canvis_a3?: CanviA3[];
   es_compartida?: boolean;
   estat: 'pendent' | 'parcial' | 'completada' | 'excedida';
   percentatge_total: number;
   import_total: number;
+}
+
+/** A value of an invoice that changed in A3 between two uploads, pending review */
+export interface CanviA3 {
+  camp: string;
+  abans: string | number;
+  ara: string | number;
+  data: string;
 }
 
 export type CampCorregible =
@@ -61,6 +72,16 @@ export interface Imputacio {
   observacions?: string;
   data_actualitzacio: string;
   usuari?: string;
+  /** Someone checked that this invoice, dated outside the project's period, is right */
+  fora_periode_revisat?: RevisioForaPeriode;
+}
+
+/** The review is only valid for the invoice date and the period it was made with. */
+export interface RevisioForaPeriode {
+  data: string;
+  usuari?: string;
+  data_emissio: string;
+  dates_text: string;
 }
 
 export interface Projecte {
@@ -73,6 +94,8 @@ export interface Projecte {
   pressupost_total?: number;
   /** Budget committed with the funder, by category, to compare with what is imputed */
   pressupost_linies?: LiniaPressupost[];
+  /** The justification has been submitted to the funder: its imputed amounts are locked */
+  justificacio_presentada?: { data: string; usuari?: string };
   actiu: boolean;
 }
 
@@ -135,6 +158,10 @@ export interface ImportSummary {
   personalsEliminades?: number;
   /** Línies de nòmines (comptes 640-642) sense equivalència: no s'importen */
   liniesPersonalExcloses?: number;
+  /** Imputacions de projectes presentats que mantenen l'import encara que l'A3 ha canviat el cost */
+  imputacionsPresentades?: number;
+  /** Codis d'aquests projectes */
+  projectesPresentatsAfectats?: string[];
   /** Fulls addicionals del fitxer importats juntament amb el principal (p. ex. «Negatius») */
   fullsAfegits?: string[];
 }

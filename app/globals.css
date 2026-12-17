@@ -12,3 +12,8 @@ body {
   background: rgb(var(--background-rgb));
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
+
+/* Accounts that can only look (see lib/permisos.ts): the edit controls are not shown */
+html[data-consulta] [data-edicio] {
+  display: none !important;
+}

@@ -8,7 +8,11 @@ import { corregirDespesa, desferCorreccio, despesaSegonsA3, reaplicarCorreccio, 
 import { parseA3Excel, cleanStr } from "./parser";
 import { exportJustificacionsExcel } from "./exporter";
 import seedData from "./seed_data.json";
-import { afegirImputacionsEnBloc, buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, round2 } from "./imputacions";
+import { afegirImputacionsEnBloc, buildBulkImputacions, buildImputacions, recalcImputacionsForTotals, conservarRevisions, round2 } from "./imputacions";
+import { acumularCanvisA3, CAMP_DESAPAREGUDA, detectarCanvisA3, marcarRevisada, resumCanvisA3 } from "./canvis_a3";
+import { idsPresentats, importActualitzat, presentatsAfectats } from "./presentada";
+import { Permisos, normEmail, potEditar, readPermisos, validarEditors } from "./permisos";
+import { isAllowedEmail } from "./access";
 import { canonicalPartidaId, findPartidaAliases } from "./partides";
 import { centreCost, ExcelProjecte, newProjecteId, SyncFila } from "./projectes_sync";
 import { auth, db } from "./firebase";
@@ -22,8 +26,10 @@ import {
   fetchV1Buckets,
   fetchV2Buckets,
   subscribeBucket,
+  subscribePermisos,
   subscribeSchemaMeta,
   writeChanges,
+  writePermisos,
   writeMigration
 } from "./firestore_sync";
 import {
@@ -64,7 +70,32 @@ export interface MigrationPlan {
   buckets: MigrationBucketPlan[];
 }
 
+/** Invoices and imputations of an exercici other than the active one (only read, for the project reports) */
+export interface DadesExercici {
+  exercici: number;
+  despeses: Despesa[];
+  imputacions: Imputacio[];
+}
+
+/** null: still loading; error: they could not be read */
+export type AltresExercicis = DadesExercici[] | null | "error";
+
 interface JustificacionsContextType {
+  /** The signed-in account can only look (see lib/permisos.ts) */
+  modeConsulta: boolean;
+  /** Who can edit; null while the list has never been saved (everyone edits) */
+  permisos: Permisos | null;
+  /** Saves the list of editors; resolves with the reason when it was not saved */
+  desarPermisos: (editors: string[]) => Promise<string | null>;
+  /** Exercicis before and after the active one; loaded only while a screen asks for them */
+  altresExercicis: AltresExercicis;
+  demanarAltresExercicis: (demanar: boolean) => void;
+  /** Marks A3 changes as reviewed; returns how many invoices (0 = not saved) */
+  marcarCanvisRevisats: (despesaIds: string[], comentari?: string) => number;
+  /** Marks (or unmarks) the justification of a project as submitted: its amounts are locked */
+  setJustificacioPresentada: (projecteId: string, presentada: boolean, comentari?: string) => boolean;
+  /** Marks (or unmarks) as reviewed imputations of invoices dated outside the period of the project */
+  revisarForaPeriode: (items: { imputacio_id: string; exercici: number }[], projecteId: string, revisat: boolean) => boolean;
   despeses: Despesa[];
   imputacions: Imputacio[];
   projectes: Projecte[];
@@ -85,7 +116,7 @@ interface JustificacionsContextType {
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
     comentariGlobal?: string
-  ) => void;
+  ) => boolean;
   bulkAssignPartida: (despesaIds: string[], partidaId: string, comentaris?: string) => void;
   /** Moves the despeses whose partida is a catalog partida written another way to the catalog one */
   unificarPartides: () => number;
@@ -155,6 +186,7 @@ const STORAGE_KEYS = {
   PARTIDES: "somllar_partides_v1",
   EQUIVALENCIES: "somllar_equivalencies_v1",
   HISTORIAL: "somllar_historial_v1",
+  PERMISOS: "somllar_permisos_v1",
 };
 
 /** localStorage can be full (~5 MB) or blocked: never let that break an action. */
@@ -230,6 +262,22 @@ const VALID = {
   historial: (l: any) => isText(l.id) && isText(l.timestamp) && isText(l.titol),
 };
 
+/** Despeses with estat / percentatge_total / import_total computed from the imputacions. */
+function ambTotals(stored: StoredDespesa[], imputacions: Imputacio[]): Despesa[] {
+  const totals = new Map<string, { pct: number; imp: number }>();
+  for (const imp of imputacions) {
+    const t = totals.get(imp.despesa_id) || { pct: 0, imp: 0 };
+    t.pct += imp.percentatge || 0;
+    t.imp += imp.import || 0;
+    totals.set(imp.despesa_id, t);
+  }
+  return stored.map(sd => {
+    const t = totals.get(sd.id);
+    const pct = t ? round2(t.pct) : 0;
+    return { ...sd, percentatge_total: pct, import_total: t ? round2(t.imp) : 0, estat: estatFromPercent(pct) };
+  });
+}
+
 const sortHistorial = (items: LogEntry[]) =>
   [...items].sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
 
@@ -273,7 +321,10 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   if (cloudEnabled) wasSyncedRef.current = true;
   // Without the cloud (old format pending migration, or Firestore failing) any change would be
   // lost when the sync comes back: the app is read-only. Only the local mode (no Firebase) edits.
-  const readOnly = cloudStatus === "migration_pending" || cloudStatus === "error";
+  // undefined: the list of editors has not arrived yet
+  const [permisos, setPermisos] = useState<Permisos | null | undefined>(undefined);
+  const modeConsulta = permisos !== undefined && !potEditar(user?.email, permisos);
+  const readOnly = cloudStatus === "migration_pending" || cloudStatus === "error" || permisos === undefined || modeConsulta;
   const readOnlyRef = useRef(false);
   readOnlyRef.current = readOnly;
   const lastReadOnlyAlert = useRef(0);
@@ -282,7 +333,11 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     if (Date.now() - lastReadOnlyAlert.current > 1500) {
       lastReadOnlyAlert.current = Date.now();
       alert(
-        cloudStatus === "migration_pending"
+        modeConsulta
+          ? "El teu compte és només de consulta: no pot fer canvis. Si necessites editar, demana-ho a una persona amb permís d'edició."
+          : permisos === undefined
+          ? "Encara s'estan carregant els permisos del teu compte. Torna-ho a provar d'aquí a un moment."
+          : cloudStatus === "migration_pending"
           ? "Les dades del núvol encara tenen el format antic: cal fer la migració («Revisar i migrar») abans de poder fer canvis."
           : "No hi ha connexió amb el núvol: l'aplicació és només de consulta fins que es resolgui. Recarrega la pàgina."
       );
@@ -318,21 +373,9 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   // Despeses with estat / percentatge_total / import_total computed from the imputacions.
   // `storedOf` maps each computed despesa back to its stored object (to detect unchanged items).
   const { despeses, storedOf } = useMemo(() => {
-    const totals = new Map<string, { pct: number; imp: number }>();
-    for (const imp of imputacions) {
-      const t = totals.get(imp.despesa_id) || { pct: 0, imp: 0 };
-      t.pct += imp.percentatge || 0;
-      t.imp += imp.import || 0;
-      totals.set(imp.despesa_id, t);
-    }
     const back = new WeakMap<Despesa, StoredDespesa>();
-    const view = storedDespeses.map(sd => {
-      const t = totals.get(sd.id);
-      const pct = t ? round2(t.pct) : 0;
-      const d: Despesa = { ...sd, percentatge_total: pct, import_total: t ? round2(t.imp) : 0, estat: estatFromPercent(pct) };
-      back.set(d, sd);
-      return d;
-    });
+    const view = ambTotals(storedDespeses, imputacions);
+    view.forEach((d, i) => back.set(d, storedDespeses[i]));
     return { despeses: view, storedOf: back };
   }, [storedDespeses, imputacions]);
 
@@ -389,6 +432,51 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       cancelled = true;
     };
   }, [user]);
+
+  // Who can edit. If the list can't be read the app behaves as if there was none: the Firestore
+  // rules are what really refuses a write.
+  useEffect(() => {
+    if (cloudStatus === "checking") return;
+    if (cloudStatus === "local") {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(localStorage.getItem(STORAGE_KEYS.PERMISOS) || "null");
+      } catch { /* not valid: no list */ }
+      setPermisos(readPermisos(data));
+      return;
+    }
+    return subscribePermisos(
+      data => setPermisos(readPermisos(data)),
+      e => {
+        console.warn("Permisos:", e);
+        setPermisos(null);
+      }
+    );
+  }, [cloudStatus]);
+
+  // Controls marked with data-edicio are hidden for the accounts that can only look (globals.css)
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-consulta", modeConsulta);
+  }, [modeConsulta]);
+
+  const desarPermisos = async (editors: string[]): Promise<string | null> => {
+    if (refuseIfReadOnly()) return "El teu compte no pot fer canvis en aquest moment.";
+    const problema = validarEditors(editors, user?.email, isAllowedEmail);
+    if (problema) return problema;
+    const nou = { editors: Array.from(new Set(editors.map(normEmail).filter(Boolean))), actualitzat: new Date().toISOString(), usuari: currentUserEmail() };
+    if (cloudRef.current) {
+      try {
+        await writePermisos(nou);
+      } catch (e) {
+        return describeFirestoreError(e);
+      }
+    } else {
+      safeSetItem(STORAGE_KEYS.PERMISOS, nou, warnStorage);
+    }
+    setPermisos(nou);
+    recordLog("nota_manual", "Permisos d'edició actualitzats", `${nou.editors.length} ${nou.editors.length === 1 ? "compte pot" : "comptes poden"} editar; la resta de comptes autoritzats només poden consultar.`);
+    return null;
+  };
 
   // While the migration is pending, switch to live sync as soon as someone completes it
   useEffect(() => {
@@ -466,6 +554,49 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     };
   }, [cloudEnabled, activeExercici]);
 
+  // 3d. Exercicis next to the active one, while a screen needs them (project reports). A failure
+  // here doesn't stop the app: the report says that they are missing.
+  const [altresDemanats, setAltresDemanats] = useState(false);
+  const [altresExercicis, setAltresExercicis] = useState<AltresExercicis>(null);
+  useEffect(() => {
+    setAltresExercicis(null);
+    if (!altresDemanats || cloudStatus === "checking") return;
+    const anys = [activeExercici - 1, activeExercici + 1];
+    if (!cloudEnabled) {
+      setAltresExercicis(anys.map(exercici => {
+        const imps = readLocal<Imputacio>(imputacionsKey(exercici)) || [];
+        return { exercici, imputacions: imps, despeses: ambTotals((readLocal<Despesa>(despesesKey(exercici)) || []).map(stripDerived), imps) };
+      }));
+      return;
+    }
+    const rebut = new Map<string, any[]>();
+    const publicar = () => {
+      if (rebut.size < anys.length * 2) return;
+      setAltresExercicis(anys.map(exercici => {
+        const imps = rebut.get(`i${exercici}`) as Imputacio[];
+        return { exercici, imputacions: imps, despeses: ambTotals((rebut.get(`d${exercici}`) as Despesa[]).map(stripDerived), imps) };
+      }));
+    };
+    const falla = (e: any) => {
+      console.warn("Altres exercicis:", e);
+      setAltresExercicis("error");
+    };
+    const subscriptions = anys.flatMap(exercici => [
+      subscribeBucket<Despesa>(BUCKETS.despeses(exercici), VALID.despeses, (items, fromCache) => {
+        // An empty cache is not an empty exercici: wait for the server
+        if (fromCache && items.length === 0) return;
+        rebut.set(`d${exercici}`, items);
+        publicar();
+      }, falla),
+      subscribeBucket<Imputacio>(BUCKETS.imputacions(exercici), VALID.imputacions, (items, fromCache) => {
+        if (fromCache && items.length === 0) return;
+        rebut.set(`i${exercici}`, items);
+        publicar();
+      }, falla),
+    ]);
+    return () => subscriptions.forEach(unsubscribe => unsubscribe());
+  }, [altresDemanats, cloudStatus, cloudEnabled, activeExercici]);
+
   // Nothing is shown (and no action can run) until the data of the active exercici is loaded:
   // acting on stale data would overwrite newer changes.
   const isLoading = !catalogLoaded || cloudStatus === "checking" || loadedExercici !== activeExercici;
@@ -508,6 +639,16 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     }
     if (commitSeq.current !== seqAtRender) {
       console.warn("commit refusat: hi ha un canvi anterior pendent de reflectir-se a la pantalla");
+      markRefused();
+      return;
+    }
+    // The only write path of the imputations: nothing changes the amounts of a submitted project
+    const presentats = next.imputacions ? presentatsAfectats(imputacions, next.imputacions, idsPresentats(projectes)) : [];
+    if (presentats.length > 0) {
+      const codis = presentats.map(id => projectes.find(p => p.id === id)?.codi || id).join(", ");
+      alert(
+        `No s'ha desat cap canvi: la justificació de ${codis} ja està presentada i els seus imports no es poden modificar.\n\nSi cal corregir-la, desmarca abans «Justificació presentada» a la pantalla d'Informes.`
+      );
       markRefused();
       return;
     }
@@ -707,7 +848,9 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   const importA3File = async (fileBuffer: ArrayBuffer, preferredSheet?: string, extraSheets: string[] = []): Promise<ImportSummary> => {
     if (readOnlyRef.current) {
       throw new Error(
-        cloudStatus === "migration_pending"
+        modeConsulta
+          ? "El teu compte és només de consulta: no pot importar fitxers."
+          : cloudStatus === "migration_pending"
           ? "Cal fer la migració de les dades («Revisar i migrar») abans de poder importar."
           : "No hi ha connexió amb el núvol: no es pot importar fins que es resolgui."
       );
@@ -740,6 +883,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
 
     const updatedList: Despesa[] = [];
     const changedTotals = new Map<string, number>();
+    const ara = new Date().toISOString();
+    let facturesModificades = 0;
     // Mismatches of the uploaded data, before the adjustments made in the app are applied again
     const desquadresNous = findDesquadresDocument(summary.despeses);
     for (const parsed of summary.despeses) {
@@ -748,9 +893,14 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       const ajust = prev?.ajust_a3;
       const ajustat = ajust && desquadresNous.get(parsed.id)?.diferencia === Math.round(-ajust * 100) / 100 ? aplicarAjustA3(parsed, ajust) : parsed;
       // Corrections made by hand in the app win over A3; if A3 changed a corrected field, flag it for review
-      const reaplicada = prev?.correccio ? reaplicarCorreccio(ajustat, prev.correccio) : null;
-      const d = reaplicada ? { ...reaplicada.despesa, modificat_a3: ajustat.modificat_a3 || reaplicada.canviA3 } : ajustat;
+      const d = prev?.correccio ? reaplicarCorreccio(ajustat, prev.correccio).despesa : ajustat;
       if (prev) {
+        // Every value A3 changed (amounts, pis, proveïdor, dates, account, concept) stays until reviewed
+        const nous = detectarCanvisA3(despesaSegonsA3(prev), parsed, ara);
+        if (nous.length > 0) facturesModificades++;
+        const canvis_a3 = acumularCanvisA3(prev.canvis_a3?.filter(c => c.camp !== CAMP_DESAPAREGUDA), nous);
+        // Flagged by an earlier version, which didn't keep the detail
+        const senseDetall = Boolean(prev.modificat_a3) && !prev.canvis_a3;
         // Imputations are amounts of the cost total: recalculate them when it changes
         if (Math.abs(importImputable(prev) - importImputable(d)) > 0.005) {
           changedTotals.set(d.id, importImputable(d));
@@ -759,8 +909,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
           ...d,
           // A partida assigned manually (or by account mapping) wins over the one resolved from A3
           partida_id: prev.partida_id && prev.partida_id !== "SENSE_CORRESPONDENCIA" ? canonicalPartidaId(prev.partida_id, partides) : d.partida_id,
-          // The A3 change warning stays until someone reviews the imputation
-          modificat_a3: Boolean(prev.modificat_a3 || d.modificat_a3),
+          modificat_a3: senseDetall || canvis_a3.length > 0,
+          ...(canvis_a3.length > 0 ? { canvis_a3 } : {}),
         });
         existingMap.delete(d.id);
       } else {
@@ -785,11 +935,19 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         updatedList.push(remaining);
       } else if (imputedIds.has(remaining.id)) {
         orfesAmbImputacions++;
-        updatedList.push({ ...remaining, modificat_a3: true });
+        updatedList.push({
+          ...remaining,
+          modificat_a3: true,
+          canvis_a3: [
+            ...(remaining.canvis_a3 || []).filter(c => c.camp !== CAMP_DESAPAREGUDA),
+            { camp: CAMP_DESAPAREGUDA, abans: "Hi era", ara: "Ja no hi és", data: ara },
+          ],
+        });
       } else {
         orfesEliminades++;
       }
     }
+    summary.facturesModificades = facturesModificades;
     summary.orfesEliminades = orfesEliminades;
     summary.orfesAmbImputacions = orfesAmbImputacions;
     summary.personalsEliminades = personalsEliminades;
@@ -800,16 +958,23 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     const docsDesapareguts = Array.from(new Set(desaparegudes.map(d => d.ndoc_a3)));
     summary.docsDesapareguts = docsDesapareguts;
 
-    // If A3 changed an invoice total, keep the percentages and recalculate the amounts
-    const updatedImputacions = recalcImputacionsForTotals(imputacions, changedTotals, new Date().toISOString());
+    // If A3 changed an invoice total, keep the percentages and recalculate the amounts, except
+    // those of the submitted projects: they stay as submitted and the difference is reported
+    const presentats = idsPresentats(projectes);
+    const updatedImputacions = recalcImputacionsForTotals(imputacions, changedTotals, ara, presentats);
+    const congelades = imputacions.filter(
+      i => presentats.has(i.projecte_id) && changedTotals.has(i.despesa_id) && importActualitzat(i, { cost_total: changedTotals.get(i.despesa_id)! }) !== null
+    );
+    summary.imputacionsPresentades = congelades.length;
+    summary.projectesPresentatsAfectats = Array.from(new Set(congelades.map(i => projectes.find(p => p.id === i.projecte_id)?.codi || i.projecte_id)));
 
     commit({ despeses: updatedList, imputacions: updatedImputacions });
 
-    const altresExercicis = skipped.length;
+    const nAltres = skipped.length;
     recordLog(
       "importacio_a3",
       `Volcat d'Excel d'A3 Processat (exercici ${activeExercici})`,
-      `S'han processat ${summary.totalFilesLlegides} línies d'apunts. ${summary.facturesNoves} factures noves, ${summary.facturesExistents} ja existents (${summary.facturesModificades} amb canvis a l'A3, ${changedTotals.size} amb el total canviat i els imports imputats recalculats) i ${summary.senseCorrespondencia} pendents de correspondència.${orfesEliminades > 0 ? ` S'han eliminat ${orfesEliminades} despeses sense imputacions que l'A3 ja no té (factura corregida o document repartit d'una altra manera).` : ""}${orfesAmbImputacions > 0 ? ` Atenció: ${orfesAmbImputacions} despeses que l'A3 ja no té tenen imputacions i s'han marcat com a modificades per revisar-les.` : ""}${altresExercicis > 0 ? ` Atenció: ${altresExercicis} factures tenen data d'un altre exercici i no s'han importat.` : ""}${summary.fullsAfegits?.length ? ` Fulls afegits: ${summary.fullsAfegits.join(", ")}.` : ""}${summary.liniesPersonalExcloses ? ` ${summary.liniesPersonalExcloses} línies de nòmines sense equivalència no s'han importat.` : ""}${personalsEliminades > 0 ? ` S'han eliminat ${personalsEliminades} despeses de nòmines desades per versions anteriors.` : ""}${docsDesapareguts.length > 0 ? ` Atenció: ${docsDesapareguts.length} documents existents dins del rang d'apunts del fitxer ja no hi apareixen (esborrats o renumerats a l'A3?): ${docsDesapareguts.slice(0, 30).join(", ")}${docsDesapareguts.length > 30 ? "…" : ""}.` : ""}`
+      `S'han processat ${summary.totalFilesLlegides} línies d'apunts. ${summary.facturesNoves} factures noves, ${summary.facturesExistents} ja existents (${summary.facturesModificades} amb canvis a l'A3, ${changedTotals.size} amb el cost canviat i els imports imputats recalculats) i ${summary.senseCorrespondencia} pendents de correspondència.${orfesEliminades > 0 ? ` S'han eliminat ${orfesEliminades} despeses sense imputacions que l'A3 ja no té (factura corregida o document repartit d'una altra manera).` : ""}${orfesAmbImputacions > 0 ? ` Atenció: ${orfesAmbImputacions} despeses que l'A3 ja no té tenen imputacions i s'han marcat com a modificades per revisar-les.` : ""}${congelades.length > 0 ? ` Atenció: ${congelades.length} imputacions de projectes amb la justificació presentada (${summary.projectesPresentatsAfectats.join(", ")}) mantenen l'import presentat encara que el cost de la factura ha canviat.` : ""}${nAltres > 0 ? ` Atenció: ${nAltres} factures tenen data d'un altre exercici i no s'han importat.` : ""}${summary.fullsAfegits?.length ? ` Fulls afegits: ${summary.fullsAfegits.join(", ")}.` : ""}${summary.liniesPersonalExcloses ? ` ${summary.liniesPersonalExcloses} línies de nòmines sense equivalència no s'han importat.` : ""}${personalsEliminades > 0 ? ` S'han eliminat ${personalsEliminades} despeses de nòmines desades per versions anteriors.` : ""}${docsDesapareguts.length > 0 ? ` Atenció: ${docsDesapareguts.length} documents existents dins del rang d'apunts del fitxer ja no hi apareixen (esborrats o renumerats a l'A3?): ${docsDesapareguts.slice(0, 30).join(", ")}${docsDesapareguts.length > 30 ? "…" : ""}.` : ""}`
     );
 
     return summary;
@@ -820,20 +985,21 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
     comentariGlobal?: string
-  ) => {
+  ): boolean => {
     const currentDespesa = despeses.find(d => d.id === despesaId);
     const otherImputacions = imputacions.filter(imp => imp.despesa_id !== despesaId);
-    const newImps = buildImputacions(despesaId, currentDespesa ? importImputable(currentDespesa) : undefined, allocations, {
+    const newImps = conservarRevisions(imputacions, buildImputacions(despesaId, currentDespesa ? importImputable(currentDespesa) : undefined, allocations, {
       now: new Date().toISOString(),
       usuari: currentUserEmail(),
-    });
+    }, idsPresentats(projectes)));
 
-    // Reviewing the imputation clears the "modified in A3" warning
+    // The dialog shows what A3 changed: saving the imputation is reviewing it
     const despesesUpdate = currentDespesa?.modificat_a3
-      ? despeses.map(d => (d.id === despesaId ? { ...d, modificat_a3: false } : d))
+      ? despeses.map(d => (d.id === despesaId ? marcarRevisada(d) : d))
       : undefined;
 
     commit({ imputacions: [...otherImputacions, ...newImps], despeses: despesesUpdate });
+    if (refusedRef.current) return false;
 
     const allocSummary = newImps.map(i => `${i.projecte_id} (${round2(i.percentatge)}%, ${i.import.toFixed(2)}€)`).join(", ") || "Sense projectes (0%)";
     recordLog(
@@ -842,6 +1008,85 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       `Proveïdor: ${currentDespesa?.proveidor || "-"} | Cost total: ${currentDespesa ? importImputable(currentDespesa).toFixed(2) : "-"}€ | Repartiment: ${allocSummary}`,
       { despesa_id: despesaId, comentaris: comentariGlobal }
     );
+    return true;
+  };
+
+  const marcarCanvisRevisats = (despesaIds: string[], comentari?: string): number => {
+    const idSet = new Set(despesaIds);
+    const afectades = despeses.filter(d => idSet.has(d.id) && d.modificat_a3);
+    if (afectades.length === 0) return 0;
+    commit({ despeses: despeses.map(d => (idSet.has(d.id) && d.modificat_a3 ? marcarRevisada(d) : d)) });
+    if (refusedRef.current) return 0;
+    const detall = afectades.slice(0, 30).map(d => `${d.ndoc_a3}${d.canvis_a3?.length ? ` (${resumCanvisA3(d.canvis_a3).join("; ")})` : ""}`).join(" · ");
+    recordLog(
+      "nota_manual",
+      afectades.length === 1 ? `Canvis de l'A3 revisats: ${afectades[0].ndoc_a3}` : `Canvis de l'A3 revisats (${afectades.length} factures)`,
+      `${detall}${afectades.length > 30 ? ` · i ${afectades.length - 30} més` : ""}`,
+      { comentaris: comentari || undefined, ...(afectades.length === 1 ? { despesa_id: afectades[0].id } : {}) }
+    );
+    return afectades.length;
+  };
+
+  const setJustificacioPresentada = (projecteId: string, presentada: boolean, comentari?: string): boolean => {
+    const projecte = projectes.find(p => p.id === projecteId);
+    if (!projecte || Boolean(projecte.justificacio_presentada) === presentada) return false;
+    commit({
+      projectes: projectes.map(p => {
+        if (p.id !== projecteId) return p;
+        const { justificacio_presentada: _abans, ...rest } = p;
+        return presentada ? { ...rest, justificacio_presentada: { data: new Date().toISOString(), usuari: currentUserEmail() } } : rest;
+      }),
+    });
+    if (refusedRef.current) return false;
+    const imps = imputacions.filter(i => i.projecte_id === projecteId);
+    recordLog(
+      "projecte",
+      presentada ? `Justificació presentada: ${projecte.codi}` : `Justificació desmarcada com a presentada: ${projecte.codi}`,
+      `${presentada ? "Els imports imputats queden bloquejats." : "Els imports imputats es tornen a poder modificar."} Imputat a l'exercici ${activeExercici}: ${round2(imps.reduce((s, i) => s + i.import, 0)).toFixed(2)} € en ${imps.length} imputacions.`,
+      { projecte_id: projecteId, comentaris: comentari || undefined }
+    );
+    return true;
+  };
+
+  const revisarForaPeriode = (items: { imputacio_id: string; exercici: number }[], projecteId: string, revisat: boolean): boolean => {
+    const projecte = projectes.find(p => p.id === projecteId);
+    if (!projecte || items.length === 0) return false;
+    const ids = (exercici: number) => new Set(items.filter(i => i.exercici === exercici).map(i => i.imputacio_id));
+    const marcar = (list: Imputacio[], desps: Despesa[], quins: Set<string>) =>
+      list.map(i => {
+        if (!quins.has(i.id)) return i;
+        const { fora_periode_revisat: _abans, ...rest } = i;
+        if (!revisat) return rest;
+        const data_emissio = desps.find(d => d.id === i.despesa_id)?.data_emissio || "";
+        return { ...rest, fora_periode_revisat: { data: new Date().toISOString(), usuari: currentUserEmail(), data_emissio, dates_text: projecte.dates_text } };
+      });
+
+    // Invoices of another exercici are in their own list, which is not the one commit writes
+    const altres = Array.isArray(altresExercicis) ? altresExercicis.filter(a => ids(a.exercici).size > 0) : [];
+    const actius = ids(activeExercici);
+    if (actius.size > 0) commit({ imputacions: marcar(imputacions, despeses, actius) });
+    else if (refuseIfReadOnly()) return false;
+    if (refusedRef.current) return false;
+    if (altres.length > 0) {
+      const nous = altres.map(a => ({ ...a, imputacions: marcar(a.imputacions, a.despeses, ids(a.exercici)) }));
+      if (cloudRef.current) {
+        writeChanges(nous.map((n, k) => ({
+          bucket: BUCKETS.imputacions(n.exercici),
+          changes: diffItems(altres[k].imputacions, n.imputacions, KEYS.imputacions),
+          key: KEYS.imputacions,
+        }))).catch(reportSyncError);
+      } else {
+        nous.forEach(n => safeSetItem(imputacionsKey(n.exercici), n.imputacions, warnStorage));
+      }
+      setAltresExercicis(prev => (Array.isArray(prev) ? prev.map(a => nous.find(n => n.exercici === a.exercici) || a) : prev));
+    }
+    recordLog(
+      "imputacio",
+      `${revisat ? "Fora de període revisat" : "Revisió de fora de període desfeta"}: ${projecte.codi} (${items.length} ${items.length === 1 ? "factura" : "factures"})`,
+      `Període del projecte: ${projecte.dates_text || "-"}. Imputacions: ${items.slice(0, 30).map(i => i.imputacio_id.replace(`_${projecteId}`, "")).join(", ")}${items.length > 30 ? "…" : ""}.`,
+      { projecte_id: projecteId }
+    );
+    return true;
   };
 
   // Bulk Actions
@@ -885,19 +1130,15 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     const idSet = new Set(despesaIds);
 
     const preservedImputacions = imputacions.filter(imp => !idSet.has(imp.despesa_id));
-    const { imputacions: newImps, validAllocations } = buildBulkImputacions(
+    const { imputacions: senseRevisions, validAllocations } = buildBulkImputacions(
       despeses.filter(d => idSet.has(d.id)),
       allocations,
       comentaris || "",
       { now: new Date().toISOString(), usuari: currentUserEmail() }
     );
 
-    // Reviewing the imputation clears the "modified in A3" warning (as saveImputacions does)
-    const despesesUpdate = despeses.some(d => idSet.has(d.id) && d.modificat_a3)
-      ? despeses.map(d => (idSet.has(d.id) && d.modificat_a3 ? { ...d, modificat_a3: false } : d))
-      : undefined;
-
-    commit({ imputacions: [...preservedImputacions, ...newImps], despeses: despesesUpdate });
+    // The A3 changes stay pending: in bulk nobody has seen them (see Canvis de l'A3)
+    commit({ imputacions: [...preservedImputacions, ...conservarRevisions(imputacions, senseRevisions)] });
 
     const allocDesc = validAllocations.map(a => `${a.projecte_id} (${a.percentatge}%)`).join(", ") || "Sense projectes (0%)";
     recordLog(
@@ -920,14 +1161,12 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       imputacions.filter(imp => idSet.has(imp.despesa_id)),
       allocations,
       comentaris || "",
-      { now: new Date().toISOString(), usuari: currentUserEmail() }
+      { now: new Date().toISOString(), usuari: currentUserEmail() },
+      idsPresentats(projectes)
     );
     if (afegides.length === 0) return { canviades: 0, excedides: excedides.length };
     const changed = new Set(afegides);
-    const despesesUpdate = despeses.some(d => changed.has(d.id) && d.modificat_a3)
-      ? despeses.map(d => (changed.has(d.id) && d.modificat_a3 ? { ...d, modificat_a3: false } : d))
-      : undefined;
-    commit({ imputacions: [...imputacions.filter(imp => !changed.has(imp.despesa_id)), ...newImps], despeses: despesesUpdate });
+    commit({ imputacions: [...imputacions.filter(imp => !changed.has(imp.despesa_id)), ...conservarRevisions(imputacions, newImps)] });
     if (refusedRef.current) return { canviades: 0, excedides: excedides.length };
 
     const allocDesc = allocations.filter(a => a.projecte_id && a.percentatge > 0).map(a => `${a.projecte_id} (${a.percentatge}%)`).join(", ");
@@ -958,14 +1197,11 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
         c.despesa_id,
         d ? importImputable(d) : undefined,
         c.allocations.map(a => ({ ...a, observacions: `Importat de ${resum.fitxer}` })),
-        meta
+        meta,
+        idsPresentats(projectes)
       );
     });
-    const despesesUpdate = despeses.some(d => idSet.has(d.id) && d.modificat_a3)
-      ? despeses.map(d => (idSet.has(d.id) && d.modificat_a3 ? { ...d, modificat_a3: false } : d))
-      : undefined;
-
-    commit({ imputacions: [...imputacions.filter(imp => !idSet.has(imp.despesa_id)), ...newImps], despeses: despesesUpdate });
+    commit({ imputacions: [...imputacions.filter(imp => !idSet.has(imp.despesa_id)), ...conservarRevisions(imputacions, newImps)] });
     // Read-only, another exercici loaded or a pending change: nothing was saved
     if (refusedRef.current) return 0;
 
@@ -1151,7 +1387,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   const updateProjecte = (p: Projecte) => {
     // The code is the project's identity (it is the ID used by the imputacions): it can't change.
     // The active state only changes with setProjecteActiu (the form may hold a stale value).
-    commit({ projectes: projectes.map(item => (item.id === p.id ? { ...p, codi: item.codi, actiu: item.actiu } : item)) });
+    commit({ projectes: projectes.map(item => (item.id === p.id ? { ...p, codi: item.codi, actiu: item.actiu, justificacio_presentada: item.justificacio_presentada } : item)) });
 
     recordLog(
       "projecte",
@@ -1423,7 +1659,11 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     commit({
       partides: restore(partides, seedData.partidas as Partida[], KEYS.partides),
       equivalencies: restore(equivalencies, seedData.equivalencies as Equivalencia[], KEYS.equivalencies),
-      projectes: restore(projectes, seedData.projectes as Projecte[], KEYS.projectes),
+      // A submitted justification stays submitted
+      projectes: restore(projectes, seedData.projectes as Projecte[], KEYS.projectes).map(p => {
+        const presentada = projectes.find(x => x.id === p.id)?.justificacio_presentada;
+        return presentada && !p.justificacio_presentada ? { ...p, justificacio_presentada: presentada } : p;
+      }),
     });
     recordLog("nota_manual", "Catàleg Restaurat", "S'han restaurat els valors originals de les partides, equivalències i projectes del catàleg inicial. Els elements creats posteriorment s'han mantingut.");
   };
@@ -1431,6 +1671,14 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   return (
     <JustificacionsContext.Provider
       value={{
+        modeConsulta,
+        permisos: permisos ?? null,
+        desarPermisos,
+        altresExercicis,
+        demanarAltresExercicis: setAltresDemanats,
+        marcarCanvisRevisats,
+        setJustificacioPresentada,
+        revisarForaPeriode,
         despeses,
         imputacions,
         projectes,

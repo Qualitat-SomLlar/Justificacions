@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import { Despesa, Imputacio, Projecte, Partida, Equivalencia } from "./types";
 import { disponibleOf } from "./sync_utils";
 import { cleanStr } from "./parser";
+import { findTotalsFactura } from "./factures";
 
 const BASE_HEADERS = [
   "NUM. APUNTE",
@@ -27,6 +28,8 @@ const BASE_HEADERS = [
   "IRPF",
   "COST TOTAL",
   "TOTAL FACTURA",
+  // Whole invoice, when its cost is split across partides or lines (the columns above are only the part of this row)
+  "TOTAL FACTURA COMPLETA",
   "TOTAL COBERT",
   "TOTAL DISPONIBLE"
 ];
@@ -113,6 +116,8 @@ export function exportJustificacionsExcel(
     const col = eq.ordenar_per ? BASE_HEADERS.indexOf(eq.ordenar_per) : -1;
     if (col !== -1 && cleanStr(eq.compte)) colByCompte.set(cleanStr(eq.compte), col);
   }
+
+  const totalsFactura = findTotalsFactura(despeses);
 
   // Index allocations by despesa_id and projecte_id
   const imputacionsMap = new Map<string, Map<string, Imputacio>>();
@@ -307,6 +312,7 @@ export function exportJustificacionsExcel(
         d.irpf,
         d.cost_total,
         d.total_factura,
+        totalsFactura.get(d.id) ?? d.total_factura,
         totalCobert,
         totalDisponible
       ];
@@ -329,7 +335,7 @@ export function exportJustificacionsExcel(
 
     const ws = XLSX.utils.aoa_to_sheet(sheetRows);
     // Amounts and percentages of the data rows (they start after the 7 header rows)
-    const amountCols = [18, 19, 20, 21, 22, 23, 24];
+    const amountCols = [18, 19, 20, 21, 22, 23, 24, 25];
     const pctCols: number[] = [];
     activeProjects.forEach((_, i) => {
       pctCols.push(BASE_HEADERS.length + i * 2);

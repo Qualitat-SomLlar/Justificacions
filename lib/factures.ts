@@ -106,6 +106,30 @@ export function findFacturesRepartides(
   return result;
 }
 
+/**
+ * Total of the whole invoice for each despesa of an invoice that the app keeps in several despeses
+ * (split across partides, or several lines of one partida). Despeses that are the whole invoice are
+ * not in the map: use totalFacturaCompleta.
+ */
+export function findTotalsFactura(
+  despeses: Pick<Despesa, "id" | "ndoc_a3" | "factura" | "total_factura">[]
+): Map<string, number> {
+  const groups = new Map<string, typeof despeses>();
+  for (const d of despeses) {
+    if (!cleanStr(d.ndoc_a3) || !cleanStr(d.factura) || cleanStr(d.factura) === "0") continue;
+    const k = facturaKey(d);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(d);
+  }
+  const result = new Map<string, number>();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const total = round2(list.reduce((s, d) => s + (d.total_factura || 0), 0));
+    for (const d of list) result.set(d.id, total);
+  }
+  return result;
+}
+
 type AjustableDespesa = Pick<Despesa, "id" | "ndoc_a3" | "total_factura" | "total_document_a3" | "iva" | "cost_total" | "ajust_a3">;
 
 /**

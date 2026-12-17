@@ -24,9 +24,40 @@ service cloud.firestore {
         );
     }
 
-    // Schema v1 (justificacions_somllar/{llista}) and v2 (justificacions_somllar/{llista}/items/{id})
+    function permisosPath() {
+      return /databases/$(database)/documents/justificacions_somllar/_permisos;
+    }
+
+    // Who can edit (lib/permisos.ts): the accounts of the list kept in _permisos, managed from the
+    // Permisos screen. Until the list is saved for the first time every allowed account edits.
+    function isEditor() {
+      return isAllowedUser()
+        && (
+          !exists(permisosPath())
+          || request.auth.token.email.lower() in get(permisosPath()).data.editors
+        );
+    }
+
     match /justificacions_somllar/{document=**} {
-      allow read, write: if isAllowedUser();
+      allow read: if isAllowedUser();
+    }
+
+    // Documents of the collection itself: _meta and the lists of schema v1
+    match /justificacions_somllar/{llista} {
+      allow write: if llista != '_permisos' && isEditor();
+    }
+
+    // The list of editors: whoever saves it has to stay in it (nobody can lock everyone out), and
+    // it can't be deleted from the app
+    match /justificacions_somllar/_permisos {
+      allow create, update: if isEditor()
+        && request.resource.data.editors is list
+        && request.auth.token.email.lower() in request.resource.data.editors;
+    }
+
+    // Schema v2 ({llista}/items/{id}) and v3 ({llista}/shards/{n})
+    match /justificacions_somllar/{llista}/{sub}/{document=**} {
+      allow write: if isEditor();
     }
 
     // Anything else is closed

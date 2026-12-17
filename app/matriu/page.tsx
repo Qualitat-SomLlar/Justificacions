@@ -5,6 +5,7 @@ import { Table2, Download, Search, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft,
 import { useJustificacions } from "@/lib/store";
 import { disponibleOf } from "@/lib/sync_utils";
 import { Despesa } from "@/lib/types";
+import { findTotalsFactura } from "@/lib/factures";
 import { sortPartides } from "@/lib/sort";
 
 const PAGE_SIZE = 100;
@@ -37,6 +38,9 @@ export default function MatriuPage() {
   // Sorting state
   const [sortKey, setSortKey] = useState<string>("data_emissio");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+
+  // Whole invoice of the despeses that are only a part of one
+  const totalsFactura = useMemo(() => findTotalsFactura(despeses), [despeses]);
 
   const partidaIds = useMemo(() => new Set(partides.map(p => p.id)), [partides]);
 
@@ -179,6 +183,9 @@ export default function MatriuPage() {
         const projId = sortKey.replace("p_imp_", "");
         valA = impsByDespesa.get(a.id)?.get(projId) || 0;
         valB = impsByDespesa.get(b.id)?.get(projId) || 0;
+      } else if (sortKey === "total_complet") {
+        valA = totalsFactura.get(a.id) ?? a.total_factura;
+        valB = totalsFactura.get(b.id) ?? b.total_factura;
       } else if (sortKey === "cobert") {
         valA = a.import_total;
         valB = b.import_total;
@@ -200,7 +207,7 @@ export default function MatriuPage() {
       if (strA > strB) return sortOrder === "asc" ? 1 : -1;
       return 0;
     });
-  }, [filteredDespeses, sortKey, sortOrder, impsPercentByDespesa, impsByDespesa]);
+  }, [filteredDespeses, sortKey, sortOrder, impsPercentByDespesa, impsByDespesa, totalsFactura]);
 
   // Paginació
   const totalRows = sortedDespeses.length;
@@ -379,7 +386,7 @@ export default function MatriuPage() {
             <thead className="sticky top-0 bg-white z-20 shadow-sm">
               {/* Row 1: Finançador */}
               <tr className="bg-slate-50 text-[10px] text-slate-500 font-bold border-b border-slate-200">
-                <th colSpan={7} className="px-3 py-1 border-r border-slate-200 bg-slate-100/70">
+                <th colSpan={8} className="px-3 py-1 border-r border-slate-200 bg-slate-100/70">
                   DADES COMPTABLES I FISCALS (A3)
                 </th>
                 <th colSpan={2} className="px-3 py-1 border-r border-slate-200 bg-emerald-50/70 text-emerald-800 text-center">
@@ -401,7 +408,7 @@ export default function MatriuPage() {
 
               {/* Row 2: Project Code & Dates */}
               <tr className="bg-slate-50 text-[10px] font-bold border-b border-slate-200">
-                <th colSpan={7} className="px-3 py-1 border-r border-slate-200 text-slate-400">
+                <th colSpan={8} className="px-3 py-1 border-r border-slate-200 text-slate-400">
                   SOM LLAR
                 </th>
                 <th colSpan={2} className="px-3 py-1 border-r border-slate-200 text-center text-slate-500">
@@ -429,7 +436,8 @@ export default function MatriuPage() {
                 {sortTh({ sortId: "partida_id", label: "Partida", title: "Ordenar per Partida", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "data_emissio", label: "Data", title: "Ordenar per Data", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "base_imposable", label: "Base", title: "Ordenar per Base", className: "border-slate-200 hover:bg-slate-200/80", align: "right" })}
-                {sortTh({ sortId: "cost_total", label: "Cost Total", title: "Ordenar per Cost Total (base + IVA, l'import que s'imputa)", className: "border-slate-200 hover:bg-slate-200/80 font-black", align: "right" })}
+                {sortTh({ sortId: "total_complet", label: "Total Factura", title: "Ordenar per Total Factura (tota la factura, encara que el cost estigui repartit en diverses partides)", className: "border-slate-200 hover:bg-slate-200/80", align: "right" })}
+                {sortTh({ sortId: "cost_total", label: "Cost Partida", title: "Ordenar per Cost de la partida (base + IVA d'aquesta línia, l'import que s'imputa)", className: "border-slate-200 hover:bg-slate-200/80 font-black", align: "right" })}
 
                 {/* Control columns */}
                 {sortTh({ sortId: "cobert", label: "Cobert (€)", title: "Ordenar per Cobert", className: "border-slate-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100", align: "right" })}
@@ -501,6 +509,12 @@ export default function MatriuPage() {
                     <td className={`py-2 px-3 text-right border-r border-slate-100 whitespace-nowrap ${d.base_imposable < 0 ? "text-rose-600" : "text-slate-600"}`}>
                       {fmtEur(d.base_imposable)}
                     </td>
+                    <td
+                      className={`py-2 px-3 text-right border-r border-slate-100 whitespace-nowrap ${d.total_factura < 0 ? "text-rose-600" : totalsFactura.has(d.id) ? "text-violet-700 font-semibold" : "text-slate-600"}`}
+                      title={totalsFactura.has(d.id) ? `Factura repartida en diverses línies. Aquesta part: ${fmtEur(d.total_factura)}` : undefined}
+                    >
+                      {fmtEur(totalsFactura.get(d.id) ?? d.total_factura)}
+                    </td>
                     <td className={`py-2 px-3 text-right font-bold border-r border-slate-200 whitespace-nowrap ${d.cost_total < 0 ? "text-rose-600" : "text-slate-900"}`}>
                       {fmtEur(d.cost_total)}
                     </td>
@@ -543,7 +557,7 @@ export default function MatriuPage() {
 
               {totalRows === 0 && (
                 <tr>
-                  <td colSpan={9 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
+                  <td colSpan={10 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
                     <Table2 className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <p className="font-semibold text-sm">No s'han trobat dades a la matriu</p>
                     {despeses.length === 0 ? (

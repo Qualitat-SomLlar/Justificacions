@@ -50,6 +50,10 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
     ["Factures imputades", files.length],
     ["Factures fora del període", foraPeriode.count],
     ["Import fora del període (€)", foraPeriode.total],
+    ["Fora del període pendents de revisar", foraPeriode.pendents],
+    ["Factures d'altres exercicis", informe.altresExercicis.count],
+    ["Import d'altres exercicis (€)", informe.altresExercicis.total],
+    ["Justificació presentada", projecte.justificacio_presentada ? formatDateCa(projecte.justificacio_presentada.data.slice(0, 10)) : "No"],
     [],
     ["Partida", "Descripció partida", "Núm. factures", "Total imputat (€)"],
   ];
@@ -59,16 +63,17 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
 
   const wsResum = XLSX.utils.aoa_to_sheet(resum);
   wsResum["!cols"] = [{ wch: 34 }, { wch: 40 }, { wch: 16 }, { wch: 20 }];
-  // Rows of the figures block: 10 budget, 11 imputed, 12 % executed, 13 available, 17 amount outside the period
-  for (const r of [10, 11, 13, 17]) formatCell(wsResum, r, 1, "#,##0.00");
+  // Rows of the figures block: 10 budget, 11 imputed, 12 % executed, 13 available, 17 amount
+  // outside the period, 20 amount of other exercicis
+  for (const r of [10, 11, 13, 17, 20]) formatCell(wsResum, r, 1, "#,##0.00");
   formatCell(wsResum, 12, 1, "0.00%");
-  // Partida table: starts at row 20 (after its header)
-  formatColumns(wsResum, 20, [3], "#,##0.00");
+  // Partida table: starts at row 24 (after its header)
+  formatColumns(wsResum, 24, [3], "#,##0.00");
   XLSX.utils.book_append_sheet(wb, wsResum, "Resum");
 
   const header = [
     "DATA EMISSIÓ", "NDOC_A3", "FACTURA", "PROVEÏDOR", "CIF", "PARTIDA", "DESCRIPCIÓ LÍNIA",
-    "TOTAL FACTURA", "% IMPUTAT", "IMPORT IMPUTAT", "FORA DE PERÍODE", "OBSERVACIONS",
+    "TOTAL FACTURA", "COST PARTIDA", "% IMPUTAT", "IMPORT IMPUTAT", "FORA DE PERÍODE", "EXERCICI", "OBSERVACIONS",
   ];
   const rows: any[][] = [header];
   for (const f of files) {
@@ -80,23 +85,25 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
       f.despesa.cif,
       f.partida_id,
       f.despesa.descripcio_linia,
-      f.despesa.total_factura,
+      f.total_factura,
+      f.despesa.cost_total,
       f.percentatge / 100,
       f.import,
-      f.foraPeriode ? "SÍ" : "",
+      f.foraPeriode ? (f.foraPeriodeRevisat ? "SÍ (REVISAT)" : "SÍ") : "",
+      f.exercici || exercici,
       f.observacions,
     ]);
   }
   rows.push([]);
-  rows.push(["TOTAL", "", "", "", "", "", "", "", "", total, "", ""]);
+  rows.push(["TOTAL", "", "", "", "", "", "", "", "", "", total, "", "", ""]);
 
   const wsFactures = XLSX.utils.aoa_to_sheet(rows);
   wsFactures["!cols"] = [
     { wch: 13 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 12 }, { wch: 28 },
-    { wch: 40 }, { wch: 15 }, { wch: 11 }, { wch: 16 }, { wch: 16 }, { wch: 30 },
+    { wch: 40 }, { wch: 15 }, { wch: 15 }, { wch: 11 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 30 },
   ];
-  formatColumns(wsFactures, 1, [7, 9], "#,##0.00");
-  formatColumns(wsFactures, 1, [8], "0.00%");
+  formatColumns(wsFactures, 1, [7, 8, 10], "#,##0.00");
+  formatColumns(wsFactures, 1, [9], "0.00%");
   XLSX.utils.book_append_sheet(wb, wsFactures, "Factures");
 
   // Budget committed with the funder, by category

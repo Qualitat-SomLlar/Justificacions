@@ -21,7 +21,8 @@ export default function EquivalenciesPage() {
     assignPartidaToCompte,
     reloadSeedData,
     ordreCatalegPendent,
-    aplicarOrdreCataleg
+    aplicarOrdreCataleg,
+    modeConsulta
   } = useJustificacions();
 
   const handleAplicarOrdre = () => {
@@ -206,7 +207,7 @@ export default function EquivalenciesPage() {
         <div className="flex items-center space-x-3">
           {ordreCatalegPendent.length > 0 && (
             <button
-              onClick={handleAplicarOrdre}
+              data-edicio onClick={handleAplicarOrdre}
               className="px-3 py-2 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors"
               title="Copia l'ordre d'exportació del catàleg als comptes que encara no en tenen"
             >
@@ -215,14 +216,14 @@ export default function EquivalenciesPage() {
             </button>
           )}
           <button
-            onClick={handleRestoreCatalog}
+            data-edicio onClick={handleRestoreCatalog}
             className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
             title="Restaura els valors originals de partides, equivalències i projectes (manté els elements creats)"
           >
             Restaurar Catàleg Original
           </button>
           <button
-            onClick={openCreateModal}
+            data-edicio onClick={openCreateModal}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm transition-all"
           >
             <Plus className="w-4 h-4" />
@@ -260,6 +261,7 @@ export default function EquivalenciesPage() {
                 <div className="flex items-center space-x-2">
                   <select
                     value={quickAssignMap[item.compte] || ""}
+                    data-edicio
                     onChange={(e) => setQuickAssignMap({ ...quickAssignMap, [item.compte]: e.target.value })}
                     aria-label={`Partida destí per al compte ${item.compte}`}
                     className="px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none max-w-[150px]"
@@ -272,7 +274,7 @@ export default function EquivalenciesPage() {
                     ))}
                   </select>
                   <button
-                    onClick={() => handleQuickAssign(item.compte)}
+                    data-edicio onClick={() => handleQuickAssign(item.compte)}
                     disabled={!quickAssignMap[item.compte]}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-sm whitespace-nowrap transition-colors"
                   >
@@ -368,6 +370,7 @@ export default function EquivalenciesPage() {
                   <td className="py-3 px-4">
                     <select
                       value={eq.ordenar_per || ""}
+                      disabled={modeConsulta}
                       onChange={(e) => setOrdenarPerEquivalencia(eq.compte, e.target.value)}
                       aria-label={`Columna per ordenar les factures del compte ${eq.compte} a l'exportació`}
                       className={`px-2 py-1 rounded-lg border text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none ${eq.ordenar_per ? "border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold" : "border-slate-200 text-slate-400"}`}
@@ -383,7 +386,7 @@ export default function EquivalenciesPage() {
                   </td>
                   <td className="py-3 px-4 text-right">
                     <button
-                      onClick={() => handleDeleteEquivalencia(eq)}
+                      data-edicio onClick={() => handleDeleteEquivalencia(eq)}
                       className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
                       title="Eliminar equivalència"
                       aria-label={`Eliminar equivalència del compte ${eq.compte}`}

@@ -187,6 +187,8 @@ export interface CanviImputacio {
   estat: EstatPla;
   /** Sum of the cost of the file rows differs from the cost of the invoice in the app */
   costDiferent: boolean;
+  /** Cost of the file rows of this invoice */
+  costFitxer: number;
   /** The invoice is in another partida in the app */
   partidaDiferent: boolean;
   files: FilaTreball[];
@@ -202,6 +204,13 @@ export interface PlaImportacio {
   senseProjecte: FilaTreball[];
 }
 
+/**
+ * What to do with an invoice whose cost in the file is not the one of the app:
+ * - percentatge: the percentages of the file over the cost of the app (never imputes more than the file says in %)
+ * - import: the amounts of the file as they are (a wrong cost in the file imputes too much or too little)
+ */
+export type ModeCostDiferent = "percentatge" | "import";
+
 const normDoc = (s: string) => cleanStr(s);
 
 /**
@@ -213,7 +222,8 @@ export function planImportacio(
   fitxer: Pick<FitxerTreball, "files">,
   despeses: Despesa[],
   imputacions: Imputacio[],
-  projecteDeColumna: Record<string, string | undefined>
+  projecteDeColumna: Record<string, string | undefined>,
+  modeCost: ModeCostDiferent = "import"
 ): PlaImportacio {
   const byDoc = new Map<string, Despesa[]>();
   for (const d of despeses) {
@@ -231,7 +241,7 @@ export function planImportacio(
   const noTrobades: FilaTreball[] = [];
   const ambigues: FilaTreball[] = [];
   const senseProjecte: FilaTreball[] = [];
-  const acc = new Map<string, { despesa: Despesa; imports: Map<string, number>; cost: number; partidaDiferent: boolean; files: FilaTreball[] }>();
+  const acc = new Map<string, { despesa: Despesa; imports: Map<string, number>; fraccions: Map<string, number>; cost: number; partidaDiferent: boolean; files: FilaTreball[] }>();
 
   for (const f of fitxer.files) {
     const mapped = Object.entries(f.percentatges).filter(([key]) => projecteDeColumna[key]);
@@ -258,7 +268,7 @@ export function planImportacio(
     if (pool.length > 1) { ambigues.push(f); continue; }
 
     const d = pool[0];
-    if (!acc.has(d.id)) acc.set(d.id, { despesa: d, imports: new Map(), cost: 0, partidaDiferent: false, files: [] });
+    if (!acc.has(d.id)) acc.set(d.id, { despesa: d, imports: new Map(), fraccions: new Map(), cost: 0, partidaDiferent: false, files: [] });
     const a = acc.get(d.id)!;
     // Any row of the invoice found outside its sheet's partida flags it
     if (samePartida.length === 0) a.partidaDiferent = true;
@@ -267,14 +277,23 @@ export function planImportacio(
     for (const [key, pct] of mapped) {
       const pid = projecteDeColumna[key]!;
       a.imports.set(pid, (a.imports.get(pid) || 0) + pct * f.cost_total);
+      a.fraccions.set(pid, (a.fraccions.get(pid) || 0) + pct);
     }
   }
 
   const canvis: CanviImputacio[] = [];
-  for (const { despesa, imports, cost, partidaDiferent, files } of acc.values()) {
+  for (const { despesa, imports, fraccions, cost, partidaDiferent, files } of acc.values()) {
     const base = importImputable(despesa);
+    const costDiferent = Math.abs(cost - base) > 0.01;
+    // Share of the invoice each project has in the file, applied to the cost of the app. Rows
+    // without cost in the file only have their percentages.
+    const importDe = (projecte_id: string, imp: number) =>
+      !costDiferent || modeCost === "import" ? imp
+        : Math.abs(cost) > 0.005 ? (imp / cost) * base
+        : (fraccions.get(projecte_id)! / files.length) * base;
     const allocations = Array.from(imports.entries())
-      .map(([projecte_id, imp]) => ({
+      .map(([projecte_id, impFitxer]) => ({ projecte_id, imp: importDe(projecte_id, impFitxer) }))
+      .map(({ projecte_id, imp }) => ({
         projecte_id,
         import: round2(imp),
         percentatge: base !== 0 ? round4((imp / base) * 100) : 0,
@@ -284,7 +303,7 @@ export function planImportacio(
     const sig = (list: { projecte_id: string; percentatge: number }[]) =>
       list.filter(x => x.percentatge !== 0).map(x => `${x.projecte_id}:${round2(x.percentatge)}`).sort().join(",");
     const estat: EstatPla = anteriors.length === 0 ? "nova" : sig(anteriors) === sig(allocations) ? "igual" : "sobreescriu";
-    canvis.push({ despesa, allocations, anteriors, estat, costDiferent: Math.abs(cost - base) > 0.01, partidaDiferent, files });
+    canvis.push({ despesa, allocations, anteriors, estat, costDiferent, costFitxer: round2(cost), partidaDiferent, files });
   }
   return { canvis, noTrobades, ambigues, senseProjecte };
 }

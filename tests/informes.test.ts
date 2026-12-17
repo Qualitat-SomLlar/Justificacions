@@ -94,13 +94,13 @@ describe("buildInformeProjecte", () => {
     const r = buildInformeProjecte(projecte(), despeses, imputacions, partides);
     expect(r.files.find(f => f.despesa.id === "C")!.foraPeriode).toBe(true);
     expect(r.files.find(f => f.despesa.id === "A")!.foraPeriode).toBe(false);
-    expect(r.foraPeriode).toEqual({ count: 1, total: 30 });
+    expect(r.foraPeriode).toEqual({ count: 1, total: 30, pendents: 1 });
   });
 
   it("does not flag anything when the project has no readable period", () => {
     const r = buildInformeProjecte(projecte({ dates_text: "" }), despeses, imputacions, partides);
     expect(r.periode).toBeNull();
-    expect(r.foraPeriode).toEqual({ count: 0, total: 0 });
+    expect(r.foraPeriode).toEqual({ count: 0, total: 0, pendents: 0 });
   });
 
   it("reports the budget execution", () => {
@@ -189,10 +189,10 @@ describe("exportInformeProjecteExcel", () => {
     const a = factures.find(r => r[1] === "A")!;
     const c = factures.find(r => r[1] === "C")!;
     expect(a[0]).toBe("10/02/2026");
-    expect(a[9]).toBe(100);
-    expect(a[10] || "").toBe("");
-    expect(c[10]).toBe("SÍ");
-    expect(factures.find(r => r[0] === "TOTAL")![9]).toBe(130);
+    expect(a[10]).toBe(100);
+    expect(a[11] || "").toBe("");
+    expect(c[11]).toBe("SÍ");
+    expect(factures.find(r => r[0] === "TOTAL")![10]).toBe(130);
   });
 
   it("shows '-' instead of numbers when the project has no budget", () => {

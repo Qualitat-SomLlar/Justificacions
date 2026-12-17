@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { X, Plus, Trash2, AlertTriangle, CheckCircle2, Info, Building2, Calendar, FileText, Percent, Euro } from "lucide-react";
+import { X, Plus, Trash2, AlertTriangle, Lock, CheckCircle2, Info, Building2, Calendar, FileText, Percent, Euro } from "lucide-react";
 import { Despesa, Projecte, Imputacio } from "@/lib/types";
 import { useJustificacions } from "@/lib/store";
 import { importImputable, percentCents } from "@/lib/sync_utils";
 import { formatDateCa, formatPeriode, isOutsidePeriode, parsePeriode } from "@/lib/periode";
 import { execucioOf, imputatPerProjecte } from "@/lib/pressupost";
 import { sortProjectes } from "@/lib/sort";
+import CanvisA3Llista from "./CanvisA3Llista";
 
 interface ImputacioModalProps {
   despesa: Despesa;
@@ -35,7 +36,11 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   useEffect(() => {
     if (loadedFor.current === despesa.id) return;
     loadedFor.current = despesa.id;
-    const existing = imputacions.filter(imp => imp.despesa_id === despesa.id);
+    // Submitted projects first: at 100% the last line takes the cents and theirs can't change
+    const presentat = (id: string) => Boolean(projectes.find(p => p.id === id)?.justificacio_presentada);
+    const existing = imputacions
+      .filter(imp => imp.despesa_id === despesa.id)
+      .sort((a, b) => Number(presentat(b.projecte_id)) - Number(presentat(a.projecte_id)));
     if (existing.length > 0) {
       setAllocations(
         existing.map(e => ({
@@ -48,7 +53,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
       );
     } else {
       // Default: one row at 100% to the first active project
-      const firstProj = projectes.find(p => p.actiu)?.id || "";
+      const firstProj = projectes.find(p => p.actiu && !p.justificacio_presentada)?.id || "";
       setAllocations([
         {
           projecte_id: firstProj,
@@ -115,7 +120,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   };
 
   const selectedIds = new Set(allocations.map(a => a.projecte_id));
-  const availableProj = projectes.find(p => p.actiu && !selectedIds.has(p.id));
+  const availableProj = projectes.find(p => p.actiu && !p.justificacio_presentada && !selectedIds.has(p.id));
 
   const handleAddRow = () => {
     if (!availableProj) return;
@@ -207,8 +212,8 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
 
   const handleSave = () => {
     if (saveBlockReason) return;
-    saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal);
-    onClose();
+    // Not saved (read-only, submitted project...): keep the dialog open with what was typed
+    if (saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal)) onClose();
   };
 
   return (
@@ -273,6 +278,13 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             </div>
           </div>
 
+          {despesaActual.modificat_a3 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p className="text-xs font-bold text-amber-900 mb-1">L&apos;A3 ha canviat aquesta factura (en guardar la imputació quedarà revisada)</p>
+              <CanvisA3Llista canvis={despesaActual.canvis_a3} />
+            </div>
+          )}
+
           {despesa.descripcio_linia && (
             <p className="text-xs text-slate-500 italic bg-white p-2 rounded-lg border border-slate-200/60">
               "{despesa.descripcio_linia}"
@@ -297,8 +309,11 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             </button>
           </div>
 
-          {allocations.map((row, idx) => (
-            <div key={idx} className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3">
+          {allocations.map((row, idx) => {
+            // The amounts of a submitted justification can't change (the store refuses it too)
+            const bloquejada = !!row.original_projecte_id && row.projecte_id === row.original_projecte_id && Boolean(projectes.find(p => p.id === row.projecte_id)?.justificacio_presentada);
+            return (
+            <fieldset key={idx} disabled={bloquejada} className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
                 
                 {/* Project selector */}
@@ -310,7 +325,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   >
                     {!row.projecte_id && <option value="">— Selecciona un projecte —</option>}
-                    {sortProjectes(projectes.filter(p => p.actiu || p.id === row.projecte_id)).map(p => (
+                    {sortProjectes(projectes.filter(p => (p.actiu && !p.justificacio_presentada) || p.id === row.projecte_id)).map(p => (
                       <option key={p.id} value={p.id}>
                         {p.codi} — {p.financador ? `[${p.financador}]` : ""} {p.area ? `(${p.area})` : ""}{p.actiu ? "" : " (TANCAT)"}
                       </option>
@@ -389,6 +404,13 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                 </div>
               </div>
 
+              {bloquejada && (
+                <p className="p-2.5 rounded-lg border text-xs bg-sky-50 border-sky-200 text-sky-900 flex items-start space-x-2">
+                  <Lock className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                  <span>La justificació de {codiProjecte(row.projecte_id)} ja està presentada: aquest import no es pot canviar.</span>
+                </p>
+              )}
+
               {rowWarnings(row).map((w, wi) => (
                 <div
                   key={wi}
@@ -401,8 +423,9 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                   <span>{w.text}</span>
                 </div>
               ))}
-            </div>
-          ))}
+            </fieldset>
+            );
+          })}
 
           {/* Validation & Audit Bar */}
           <div className="pt-2 space-y-2">
@@ -421,7 +444,15 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             </div>
 
             {/* Banner based on allocation state */}
-            {isExact100 && (
+            {isExact100 && Math.abs(romanent) > 0.05 && (
+              <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                <span>
+                  Els percentatges sumen el 100%, però els imports {romanent > 0 ? "no arriben al" : "superen el"} cost de la factura: {romanent > 0 ? "falten" : "sobren"} {Math.abs(romanent).toFixed(2)} €. Passa quan l&apos;A3 canvia el cost d&apos;una factura que ja s&apos;ha presentat.
+                </span>
+              </div>
+            )}
+            {isExact100 && Math.abs(romanent) <= 0.05 && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Imputació perfecta: la totalitat de la factura està assignada al 100%.</span>

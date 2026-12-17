@@ -14,12 +14,17 @@ Aplicatiu web per a la gestió, control i imputació econòmica de justificacion
 - **Mapeig de partides:** equivalències de comptes comptables a partides de despesa directa (`DD_...`).
 - **Imputació flexible:** repartiment per % i per import (€) a projectes, quadrat al cèntim. També en bloc sobre diverses factures. **S'imputa el cost total (base + IVA)**, sense descomptar l'IRPF: la retenció també és cost de l'entitat. El *total factura* (base + IVA − IRPF) només és l'import que es paga al proveïdor.
 - **Control i alertes:** sobreimputacions (>100%), canvis detectats a l'A3 en noves càrregues i factures pendents.
+- **Canvis de l'A3 per revisar:** en cada càrrega es compara cada factura amb la càrrega anterior (imports, pis, proveïdor, dates, compte, concepte...). Les que canvien surten a la pantalla *Canvis A3*, amb el valor anterior i el nou, fins que algú les marca com a revisades o en torna a guardar la imputació. La data de pagament d'una factura que encara no en tenia no es considera un canvi.
+- **Total de la factura i cost de la partida:** la matriu, l'informe del projecte i l'exportació general mostren per separat el total de tota la factura i la part que va a cada partida.
+- **Justificació presentada:** a *Informes* es pot marcar la justificació d'un projecte com a presentada. Els seus imports queden bloquejats: ni la imputació (individual, en bloc o des d'Excel) ni una nova càrrega de l'A3 els modifiquen. Si l'A3 canvia el cost d'una d'aquestes factures, es manté l'import presentat i s'avisa de la diferència.
+- **Importació de l'Excel de treball:** si el cost d'una factura al fitxer no és el de l'A3, es mostra la diferència i cal triar què es fa (aplicar els percentatges al cost de l'A3, no importar-la o imputar els imports del fitxer) abans de poder importar.
 - **Pressupost per projecte:** el *Pressupost total* de cada projecte (pantalla Projectes) es compara amb l'import imputat. El panell mostra l'execució amb una barra i avisa a partir del 90% i quan se supera. En imputar (una factura o en bloc) s'avisa si la imputació faria arribar o superar el pressupost. Els avisos no bloquegen.
-- **Període de justificació:** el camp *Període* del projecte (`dd/mm/aaaa-dd/mm/aaaa`) permet avisar quan una factura té data d'emissió fora del període del projecte, tant en imputar com al panell i als informes. Un projecte sense període vàlid no genera avisos.
-- **Informes per projecte:** la pantalla *Informes* mostra, per a un projecte i l'exercici actiu, el total imputat per partida, l'execució del pressupost i el detall de factures (marcant les fora de període), i es pot descarregar en Excel (full *Resum* + full *Factures*).
+- **Període de justificació:** el camp *Període* del projecte (`dd/mm/aaaa-dd/mm/aaaa`) permet avisar quan una factura té data d'emissió fora del període del projecte, tant en imputar com al panell i als informes. Un projecte sense període vàlid no genera avisos. A *Informes*, l'avís d'una factura es pot marcar com a revisat; torna a sortir si en canvia la data o el període del projecte.
+- **Informes per projecte:** la pantalla *Informes* mostra, per a un projecte i l'exercici actiu (més les factures de l'exercici anterior o posterior que s'hi han imputat, com una auditoria facturada l'any següent), el total imputat per partida, l'execució del pressupost i el detall de factures (marcant les fora de període), i es pot descarregar en Excel (full *Resum* + full *Factures*).
 - **Historial d'auditoria:** tot canvi queda registrat, amb comentaris i notes manuals.
 - **Exportació:** Excel amb un full resum i un full per partida, amb una columna de % i import per projecte.
 - **Accés restringit:** comptes `@somllar.cat` i `@prohabitatge.org` (més una llista blanca), validat també a les regles de Firestore.
+- **Permisos d'edició i de consulta:** la pantalla *Permisos* guarda la llista de comptes que poden editar; la resta només poden consultar i descarregar. Mentre no es desa cap llista, tots els comptes autoritzats poden editar.
 
 ## Tecnologies
 
@@ -56,11 +61,12 @@ El **mode proves** (accés sense Google) només està disponible amb `npm run de
 
 | Carpeta / fitxer | Contingut |
 |---|---|
-| `app/` | Pantalles: panell, despeses, matriu, projectes, partides, equivalències i historial |
+| `app/` | Pantalles: panell, despeses, matriu, projectes, partides, equivalències, canvis de l'A3, informes, permisos i historial |
 | `components/` | Modals d'importació, imputació, accions massives i migració, i la barra de navegació |
 | `lib/parser.ts` | Lectura de l'Excel d'A3 |
 | `lib/imputacions.ts` | Càlcul del repartiment d'imputacions (pur, amb tests) |
 | `lib/periode.ts`, `lib/pressupost.ts`, `lib/informes.ts`, `lib/informe_exporter.ts` | Període i pressupost dels projectes, dades de l'informe i el seu Excel (purs, amb tests) |
+| `lib/canvis_a3.ts`, `lib/presentada.ts`, `lib/permisos.ts` | Canvis de l'A3 per revisar, bloqueig de les justificacions presentades i permisos d'edició (purs, amb tests) |
 | `lib/store.tsx` | Estat global, sincronització i accions |
 | `lib/firestore_sync.ts`, `lib/sync_utils.ts` | Format Firestore v3 (shards), diferències camp a camp i migració |
 | `lib/exporter.ts` | Generació de l'Excel |
@@ -73,7 +79,7 @@ Cada llista es reparteix en un nombre fix de documents (*shards*) i cada element
 
 - Si el núvol encara té un format antic (v1 o v2), l'aplicació s'obre **només de consulta** fins que algú completi la migració amb el botó *Revisar i migrar*. Convé fer abans una còpia (exportar l'Excel de cada exercici).
 - Si Firestore no respon, l'aplicació també queda només de consulta per no perdre canvis.
-- Les regles de Firestore s'han de publicar manualment des de la consola de Firebase (`firestore.rules` és la referència). Han de permetre els mateixos comptes que `ALLOWED_DOMAINS` / `ALLOWED_EMAILS` a `lib/access.ts`.
+- Les regles de Firestore s'han de publicar manualment des de la consola de Firebase (`firestore.rules` és la referència). Han de permetre els mateixos comptes que `ALLOWED_DOMAINS` / `ALLOWED_EMAILS` a `lib/access.ts`. Si no es publiquen, els permisos d'edició només s'apliquen a la pantalla, no a la base de dades.
 
 ## Inici de sessió amb Microsoft
 

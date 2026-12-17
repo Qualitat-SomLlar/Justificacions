@@ -31,6 +31,7 @@ import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
 import EditDespesaModal from "@/components/EditDespesaModal";
 import { resumCorreccio } from "@/lib/correccions";
+import CanvisA3Llista from "@/components/CanvisA3Llista";
 import ImportModal from "@/components/ImportModal";
 import ImportImputacionsModal from "@/components/ImportImputacionsModal";
 import { desquadreOf, findDesquadresDocument, findFacturesRepartides } from "@/lib/factures";
@@ -265,6 +266,8 @@ function DespesesContent() {
   }, [projectes]);
 
   const projectesActius = useMemo(() => sortProjectes(projectes.filter(p => p.actiu !== false)), [projectes]);
+  // Nothing can be added to a project whose justification is already submitted
+  const projectesImputables = useMemo(() => projectes.filter(p => !p.justificacio_presentada), [projectes]);
   const projectesTancats = useMemo(() => sortProjectes(projectes.filter(p => p.actiu === false)), [projectes]);
   const partidesOrdenades = useMemo(() => sortPartides(partides), [partides]);
 
@@ -436,7 +439,7 @@ function DespesesContent() {
     const docs = new Set(selectedAmbDesquadreA3.map(d => d.ndoc_a3)).size;
     if (!window.confirm(`Quadrar ${docs} ${docs === 1 ? "document" : "documents"} amb el total d'A3?\n\nLa diferència de cèntims se suma a l'IVA de la línia amb més import de cada document i els imports imputats es recalculen. A3 no es modifica i el canvi queda al Historial de Canvis.`)) return;
     const n = quadrarDesquadresA3(selectedAmbDesquadreA3.map(d => d.id));
-    setQuadrarResult(n > 0 ? `S'han quadrat ${n} ${n === 1 ? "document" : "documents"} amb el total d'A3.` : "No s'ha desat: l'aplicació és en mode només de consulta o hi ha un altre canvi pendent. Torna-ho a provar.");
+    setQuadrarResult(n > 0 ? `S'han quadrat ${n} ${n === 1 ? "document" : "documents"} amb el total d'A3.` : "No s'ha desat: no tens permís d'edició, algun projecte ja té la justificació presentada o hi ha un altre canvi pendent.");
     if (n > 0) setSelectedIds(new Set());
   };
 
@@ -544,7 +547,7 @@ function DespesesContent() {
       const { canviades, excedides } = bulkImputar(effectiveSelectedIds, allocations, comentari, mode);
       setQuadrarResult(
         canviades === 0 && excedides === 0
-          ? "No s'ha desat: l'aplicació és en mode només de consulta o hi ha un altre canvi pendent. Torna-ho a provar."
+          ? "No s'ha desat: no tens permís d'edició, algun projecte ja té la justificació presentada o hi ha un altre canvi pendent."
           : `S'han imputat ${canviades} ${canviades === 1 ? "factura" : "factures"}.${excedides ? ` ${excedides} no s'han modificat perquè superarien el 100%.` : ""}`
       );
     }
@@ -589,7 +592,7 @@ function DespesesContent() {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setIsImportImputacionsOpen(true)}
+            data-edicio onClick={() => setIsImportImputacionsOpen(true)}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-800 font-medium text-sm shadow-sm transition-all"
             title="Importar els percentatges per projecte d'un fitxer de treball de justificacions (un full DD_ per partida)"
           >
@@ -597,7 +600,7 @@ function DespesesContent() {
             <span>Importar imputacions (Excel)</span>
           </button>
           <button
-            onClick={() => setIsImportOpen(true)}
+            data-edicio onClick={() => setIsImportOpen(true)}
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm transition-all"
           >
             <UploadCloud className="w-4 h-4" />
@@ -981,9 +984,10 @@ function DespesesContent() {
                             <div>{d.ndoc_a3}</div>
                             <div className="text-xs text-slate-500 font-sans">{d.factura || "Sense Fra."}</div>
                             {d.modificat_a3 && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold font-sans">
-                                Modificat A3
-                              </span>
+                              <div className="mt-0.5 p-1.5 rounded bg-amber-50 border border-amber-200">
+                                <span className="text-amber-800 text-[10px] font-bold font-sans">Modificat A3</span>
+                                <CanvisA3Llista canvis={d.canvis_a3} compacte />
+                              </div>
                             )}
                             {avisosFactura(d)}
                           </td>
@@ -1039,14 +1043,14 @@ function DespesesContent() {
                           </td>
                           <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                             <button
-                              onClick={() => setSelectedDespesa(d)}
+                              data-edicio onClick={() => setSelectedDespesa(d)}
                               className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-sm transition-all"
                             >
                               <Edit className="w-3 h-3" />
                               <span>Imputar</span>
                             </button>
                             <button
-                              onClick={() => setEditingDespesa(d)}
+                              data-edicio onClick={() => setEditingDespesa(d)}
                               className="block mx-auto mt-1 text-[11px] font-semibold text-slate-500 hover:text-violet-700 hover:underline"
                               title="Corregir imports, compte, IVA o altres dades de la despesa"
                             >
@@ -1198,9 +1202,10 @@ function DespesesContent() {
                       <div className="font-bold text-slate-900">{despesa.ndoc_a3}</div>
                       <div className="text-xs text-slate-500">{despesa.factura || "Sense Fra."}</div>
                       {despesa.modificat_a3 && (
-                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                          Modificat A3
-                        </span>
+                        <div className="mt-1 p-1.5 rounded bg-amber-50 border border-amber-200">
+                          <span className="text-amber-800 text-[10px] font-bold">Modificat A3</span>
+                          <CanvisA3Llista canvis={despesa.canvis_a3} compacte />
+                        </div>
                       )}
                       {avisosFactura(despesa)}
                     </td>
@@ -1294,13 +1299,13 @@ function DespesesContent() {
 
                     <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => setSelectedDespesa(despesa)}
+                        data-edicio onClick={() => setSelectedDespesa(despesa)}
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition-colors"
                       >
                         Imputar
                       </button>
                       <button
-                        onClick={() => setEditingDespesa(despesa)}
+                        data-edicio onClick={() => setEditingDespesa(despesa)}
                         className="block mx-auto mt-1 text-[11px] font-semibold text-slate-500 hover:text-violet-700 hover:underline"
                         title="Corregir imports, compte, IVA o altres dades de la despesa"
                       >
@@ -1366,7 +1371,7 @@ function DespesesContent() {
 
       {/* Floating Bottom Bulk Actions Bar */}
       {selectedCount > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 border border-slate-700 max-w-4xl w-[95%] animate-in fade-in slide-in-from-bottom-5">
+        <div data-edicio className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 border border-slate-700 max-w-4xl w-[95%] animate-in fade-in slide-in-from-bottom-5">
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-sm border border-emerald-500/30">
               {selectedCount}
@@ -1457,7 +1462,7 @@ function DespesesContent() {
         imputatAltres={imputatAltres}
         imputatSeleccionades={imputatSeleccionades}
         percentatgesSeleccionades={percentatgesSeleccionades}
-        projectes={projectes}
+        projectes={projectesImputables}
         onClose={() => setIsBulkImputarOpen(false)}
         onConfirm={handleBulkImputarConfirm}
       />
