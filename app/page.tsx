@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { 
   Euro, 
   Receipt, 
@@ -48,6 +49,40 @@ function PressupostCell({ pressupost, imputat }: { pressupost: number; imputat: 
         <div className={`h-full rounded-full ${colors.bar}`} style={{ width: `${Math.max(0, Math.min(100, ex.pct))}%` }} />
       </div>
     </div>
+  );
+}
+
+// Clickable KPI card: the whole card opens `href`; links inside it (e.g. the
+// subtitle counters) open their own destination instead.
+function KpiCard({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
+  const router = useRouter();
+  return (
+    <div
+      role="link"
+      tabIndex={0}
+      title={label}
+      onClick={() => router.push(href)}
+      onKeyDown={e => {
+        if (e.key === "Enter") router.push(href);
+      }}
+      className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3 cursor-pointer transition-all hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+    >
+      {children}
+    </div>
+  );
+}
+
+function KpiSubLink({ href, title, children }: { href: string; title: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      title={title}
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => e.stopPropagation()}
+      className="hover:underline hover:text-slate-800"
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -258,7 +293,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Total Expenses */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <KpiCard href="/despeses" label="Veure totes les factures">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider" title="Base + IVA, sense descomptar l'IRPF: és l'import que s'imputa als projectes">Cost total factures</span>
             <div className="p-2 rounded-xl bg-slate-100 text-slate-600">
@@ -273,10 +308,10 @@ export default function DashboardPage() {
               {totalDespesesCount} factures comptabilitzades
             </p>
           </div>
-        </div>
+        </KpiCard>
 
         {/* Total Imputed */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <KpiCard href="/matriu" label="Veure la matriu justificativa">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Total Imputat</span>
             <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
@@ -291,10 +326,10 @@ export default function DashboardPage() {
               {cobertura.toLocaleString("ca-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% de cobertura global
             </p>
           </div>
-        </div>
+        </KpiCard>
 
         {/* Remaining / Own funds */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <KpiCard href="/despeses?filter=pendent" label="Veure les factures pendents d'imputar">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">Pendent d'imputar</span>
             <div className="p-2 rounded-xl bg-amber-100 text-amber-700">
@@ -306,13 +341,15 @@ export default function DashboardPage() {
               {sumRomanent.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
             </p>
             <p className="text-xs text-slate-500 mt-1 font-medium">
-              {pendents.length} pendents d'assignar | {parcials.length} parcials
+              <KpiSubLink href="/despeses?filter=pendent" title="Factures sense cap imputació (0%)">{pendents.length} pendents d'assignar</KpiSubLink>
+              {" | "}
+              <KpiSubLink href="/despeses?filter=parcial" title="Factures imputades parcialment (<100%)">{parcials.length} parcials</KpiSubLink>
             </p>
           </div>
-        </div>
+        </KpiCard>
 
         {/* Audit Alerts */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <KpiCard href="/despeses?filter=excedida" label="Veure les factures sobreimputades">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-rose-600 uppercase tracking-wider">Alertes d'Auditoria</span>
             <div className="p-2 rounded-xl bg-rose-100 text-rose-700">
@@ -324,10 +361,12 @@ export default function DashboardPage() {
               {alertesCount}
             </p>
             <p className="text-xs text-slate-500 mt-1 font-medium" title="Nombre de factures úniques amb alguna alerta (una factura excedida i modificada a A3 compta una sola vegada)">
-              {excedides.length} sobreimputacions (&gt;100%) | {modificadesA3Count} canvis A3
+              <KpiSubLink href="/despeses?filter=excedida" title="Factures amb imputació superior al 100%">{excedides.length} sobreimputacions (&gt;100%)</KpiSubLink>
+              {" | "}
+              <KpiSubLink href="/canvis" title="Factures canviades a l'A3 pendents de revisar">{modificadesA3Count} canvis A3</KpiSubLink>
             </p>
           </div>
-        </div>
+        </KpiCard>
       </div>
 
       {/* Alerts Banner if needed */}
