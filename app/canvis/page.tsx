@@ -122,7 +122,7 @@ export default function CanvisPage() {
             >
               <option value="tots">Qualsevol canvi ({pendents.length})</option>
               {ordreCamps.map(c => (
-                <option key={c} value={c}>{c === SENSE_DETALL ? "Sense detall" : labelCampA3(c)} ({perCamp.get(c)})</option>
+                <option key={c} value={c}>{c === SENSE_DETALL ? "Sense valor anterior (versió antiga)" : labelCampA3(c)} ({perCamp.get(c)})</option>
               ))}
             </select>
             <label className="inline-flex items-center space-x-2 text-xs font-semibold text-slate-600">
@@ -185,7 +185,7 @@ export default function CanvisPage() {
                       <span className="text-slate-800">{d.proveidor}</span>
                       <span className="block text-xs text-slate-500">{d.partida_id}</span>
                     </td>
-                    <td className="py-3 px-3"><CanvisA3Llista canvis={d.canvis_a3} /></td>
+                    <td className="py-3 px-3"><CanvisA3Llista canvis={d.canvis_a3} actual={d} /></td>
                     <td className="py-3 px-3 text-xs space-y-1">
                       {(impsDe.get(d.id) || []).map(i => {
                         const p = projecteDe.get(i.projecte_id);
