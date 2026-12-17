@@ -296,7 +296,7 @@ export default function DashboardPage() {
         {/* Remaining / Own funds */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">Fons Propis / Romanent</span>
+            <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">Pendent d'imputar</span>
             <div className="p-2 rounded-xl bg-amber-100 text-amber-700">
               <Clock className="w-4 h-4" />
             </div>

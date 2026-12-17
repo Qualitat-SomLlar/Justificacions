@@ -437,7 +437,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                 </span>
                 {isUnder100 && (
                   <span className="block text-xs text-slate-500 font-normal">
-                    Fons propis / Restant: {romanent.toFixed(2)} € ({Math.max(0, 100 - totalImputatPercent).toFixed(2)}%)
+                    Pendent d'imputar: {romanent.toFixed(2)} € ({Math.max(0, 100 - totalImputatPercent).toFixed(2)}%)
                   </span>
                 )}
               </div>
