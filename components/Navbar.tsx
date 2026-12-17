@@ -52,7 +52,7 @@ export default function Navbar() {
   const [isMigrationOpen, setIsMigrationOpen] = useState(false);
   const canInstallApp = useCanInstallApp();
 
-  // The other warnings are only on the Panell Global
+  // The other warnings are only on the Quadre de Comandament
   const canvisCount = useMemo(() => despeses.filter(d => d.modificat_a3).length, [despeses]);
 
   // Exercici options: current year + 1 down to current year - 3, always including the active one
@@ -72,7 +72,7 @@ export default function Navbar() {
     badgeColor?: string;
     badgeTitle?: string;
   }[] = [
-    { href: "/", label: "Panell Global", icon: LayoutDashboard },
+    { href: "/", label: "Quadre de Comandament", icon: LayoutDashboard },
     { href: "/despeses", label: "Despeses i Imputació", icon: Receipt },
     {
       href: "/canvis",
