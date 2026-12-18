@@ -44,6 +44,8 @@ const FLUX: Seccio[] = [
       <>A <Link href="/despeses">Despeses i Imputació</Link> obriu una factura i repartiu-ne el cost per % o per import entre projectes. S&apos;imputa el <strong>cost total</strong> (base + IVA), sense descomptar l&apos;IRPF.</>,
       <>Per imputar diverses factures alhora, seleccioneu-les i feu servir les accions en bloc.</>,
       <>Per imputar molts percentatges de cop (per exemple, els Serveis), feu servir <strong>Importar imputacions (Excel)</strong> amb el fitxer de treball: un full per partida i una columna de % per projecte.</>,
+      <>Si una part de la factura no es pot imputar (per exemple, mesos fora del període del projecte), indiqueu-la a <strong>Part no subvencionable</strong>, amb el motiu.</>,
+      <>En factures de subministraments o assegurances amb el període facturat a la descripció, la web <strong>suggereix</strong> quin % queda dins del període del projecte. Apliqueu-lo o modifiqueu-lo i deseu per confirmar-lo. El filtre <em>Període facturat: suggeriment pendent</em> mostra les que falten.</>,
       <>Si un document no quadra amb el <em>Total document</em> d&apos;A3 per uns cèntims, seleccioneu-lo i feu servir <strong>Quadrar amb A3</strong>.</>,
       <>Els avisos de pressupost superat o de factura fora del període del projecte no impedeixen desar: són per revisar-los.</>,
     ],

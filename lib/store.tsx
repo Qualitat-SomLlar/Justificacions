@@ -118,7 +118,8 @@ interface JustificacionsContextType {
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
     comentariGlobal?: string,
-    noSubvencionable?: { percentatge: number; motiu?: string }
+    noSubvencionable?: { percentatge: number; motiu?: string },
+    periodeFacturatRevisat?: { desde: string; fins: string }
   ) => boolean;
   bulkAssignPartida: (despesaIds: string[], partidaId: string, comentaris?: string) => void;
   /** Moves the despeses whose partida is a catalog partida written another way to the catalog one */
@@ -917,6 +918,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
           ...(canvis_a3.length > 0 ? { canvis_a3 } : {}),
           // Marked in the app, not in A3: kept (as a %, so the € follow a new cost)
           ...(prev.no_subvencionable ? { no_subvencionable: prev.no_subvencionable } : {}),
+          // Kept: it only counts while the billed period read from A3 is the same
+          ...(prev.periode_facturat_revisat ? { periode_facturat_revisat: prev.periode_facturat_revisat } : {}),
         });
         existingMap.delete(d.id);
       } else {
@@ -991,7 +994,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
     comentariGlobal?: string,
-    noSubvencionable?: { percentatge: number; motiu?: string }
+    noSubvencionable?: { percentatge: number; motiu?: string },
+    periodeFacturatRevisat?: { desde: string; fins: string }
   ): boolean => {
     const currentDespesa = despeses.find(d => d.id === despesaId);
     const otherImputacions = imputacions.filter(imp => imp.despesa_id !== despesaId);
@@ -1005,7 +1009,13 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     const nsPct = noSubvencionable ? round2(Math.max(0, noSubvencionable.percentatge || 0)) : nsAbans?.percentatge || 0;
     const nsMotiu = noSubvencionable ? noSubvencionable.motiu?.trim() || undefined : nsAbans?.motiu;
     const canviaNs = Boolean(noSubvencionable) && (nsPct !== (nsAbans?.percentatge || 0) || nsMotiu !== nsAbans?.motiu);
-    const ambNs = (d: Despesa): Despesa => {
+    // Saving the dialog that showed a billed-period suggestion is reviewing it (accepted or changed)
+    const pfAbans = currentDespesa?.periode_facturat_revisat;
+    const revisaPf = Boolean(periodeFacturatRevisat) && (pfAbans?.desde !== periodeFacturatRevisat!.desde || pfAbans?.fins !== periodeFacturatRevisat!.fins);
+    const ambPf = (d: Despesa): Despesa =>
+      revisaPf ? { ...d, periode_facturat_revisat: { ...periodeFacturatRevisat!, data: new Date().toISOString(), usuari: currentUserEmail() } } : d;
+    const ambNs = (d0: Despesa): Despesa => {
+      const d = ambPf(d0);
       if (!canviaNs) return d;
       const { no_subvencionable: _abans, ...rest } = d;
       return nsPct > 0
@@ -1014,7 +1024,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     };
 
     // The dialog shows what A3 changed: saving the imputation is reviewing it
-    const despesesUpdate = currentDespesa?.modificat_a3 || canviaNs
+    const despesesUpdate = currentDespesa?.modificat_a3 || canviaNs || revisaPf
       ? despeses.map(d => (d.id === despesaId ? ambNs(d.modificat_a3 ? marcarRevisada(d) : d) : d))
       : undefined;
 
@@ -1025,10 +1035,11 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     const nsText = nsPct > 0 && currentDespesa
       ? ` | No subvencionable: ${nsPct}% (${importNoSubvencionable({ ...currentDespesa, percentatge_total: round2(newImps.reduce((a, i) => a + i.percentatge, 0)), import_total: round2(newImps.reduce((a, i) => a + i.import, 0)), no_subvencionable: { percentatge: nsPct } }).toFixed(2)}€)${nsMotiu ? `, motiu: ${nsMotiu}` : ""}`
       : canviaNs ? " | No subvencionable: eliminat" : "";
+    const pfText = revisaPf ? ` | Període facturat revisat: ${periodeFacturatRevisat!.desde} a ${periodeFacturatRevisat!.fins}` : "";
     recordLog(
       "imputacio",
       `Imputació de Factura: ${currentDespesa?.ndoc_a3 || despesaId}`,
-      `Proveïdor: ${currentDespesa?.proveidor || "-"} | Cost total: ${currentDespesa ? importImputable(currentDespesa).toFixed(2) : "-"}€ | Repartiment: ${allocSummary}${nsText}`,
+      `Proveïdor: ${currentDespesa?.proveidor || "-"} | Cost total: ${currentDespesa ? importImputable(currentDespesa).toFixed(2) : "-"}€ | Repartiment: ${allocSummary}${nsText}${pfText}`,
       { despesa_id: despesaId, comentaris: comentariGlobal }
     );
     return true;

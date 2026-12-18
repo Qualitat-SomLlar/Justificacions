@@ -107,3 +107,4 @@ Canvis de l'A3, justificació presentada, factures d'un altre exercici, avís de
 - [ ] La *Matriu* i el seu Excel mostren el % i l'import no subvencionable; el *Pendent d'imputar* del quadre de comandament no hi compta.
 - [ ] A *Despeses* la factura porta l'etiqueta «No subvencionable X%» amb el motiu en passar-hi el ratolí.
 - [ ] Una nova càrrega de l'A3 conserva la part no subvencionable (com a %).
+- [ ] Una factura amb «01-11-25 a 31-01-26» a la descripció, imputada a un projecte del 2026, surt a *Despeses* amb «Període facturat: suggeriment pendent»; al diàleg, «Aplicar suggeriment» deixa 33,70% al projecte i 66,30% no subvencionable; en desar, l'etiqueta desapareix.

@@ -35,6 +35,8 @@ export interface Despesa {
   es_compartida?: boolean;
   /** Part of the cost that is deliberately not charged to any project (e.g. months outside the funded period) */
   no_subvencionable?: NoSubvencionable;
+  /** Someone checked the split suggested from the billed period (valid only for that period) */
+  periode_facturat_revisat?: RevisioPeriodeFacturat;
   estat: 'pendent' | 'parcial' | 'completada' | 'excedida';
   percentatge_total: number;
   import_total: number;
@@ -44,6 +46,13 @@ export interface Despesa {
 export interface NoSubvencionable {
   percentatge: number;
   motiu?: string;
+  data: string;
+  usuari?: string;
+}
+
+export interface RevisioPeriodeFacturat {
+  desde: string;
+  fins: string;
   data: string;
   usuari?: string;
 }
