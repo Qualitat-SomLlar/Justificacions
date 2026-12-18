@@ -84,14 +84,6 @@ const ALTRES: Seccio[] = [
       <>A la pestanya <Link href="/historial?tab=permisos">Permisos</Link> es defineix qui pot editar. La resta de comptes només poden consultar i descarregar.</>,
     ],
   },
-  {
-    id: "dades",
-    titol: "Protecció de dades",
-    passos: [
-      <>No escriviu dades personals identificables (noms, DNI/NIE, telèfons, correus, números d&apos;expedient o dades bancàries) als comentaris ni a les observacions.</>,
-      <>Si hi entren per error, comuniqueu-ho a Qualitat/Digitalització segons el protocol intern.</>,
-    ],
-  },
 ];
 
 function Bloc({ s }: { s: Seccio }) {
