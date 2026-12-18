@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { InformeProjecte } from "./informes";
-import { formatDateCa, formatPeriode } from "./periode";
+import { avuiCa, formatDateCa, formatPeriode } from "./periode";
 import { comparativaPressupost } from "./pressupost_linies";
 
 /** Numeric cells of the given columns, from a given row to the end of the sheet, get an Excel format. */
@@ -40,7 +40,7 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
     ["Àrea", projecte.area || "-"],
     ["Període de justificació", formatPeriode(periode)],
     ["Exercici", exercici],
-    ["Data generació", new Date().toLocaleDateString("ca-ES")],
+    ["Data generació", avuiCa()],
     [],
     ["Pressupost total (€)", execucio.pressupost || "-"],
     ["Total imputat (€)", total],

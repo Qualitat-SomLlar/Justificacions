@@ -29,7 +29,7 @@ import { useJustificacions } from "@/lib/store";
 import PageJump from "@/components/PageJump";
 import { importNoSubvencionable } from "@/lib/sync_utils";
 import { suggerimentsPendents } from "@/lib/periode_facturat";
-import { formatDateCa } from "@/lib/periode";
+import { formatDateCa, formatPeriode, parsePeriode } from "@/lib/periode";
 import { Despesa, ModeImputacioBloc, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
@@ -666,7 +666,7 @@ function DespesesContent() {
             </div>
             <h2 className="text-2xl font-black mt-1 text-white tracking-tight flex items-center space-x-2">
               <span>{currentProject.codi}</span>
-              <span className="text-sm font-normal text-slate-300">&bull; {currentProject.dates_text}</span>
+              <span className="text-sm font-normal text-slate-300">&bull; {parsePeriode(currentProject.dates_text) ? formatPeriode(parsePeriode(currentProject.dates_text)) : currentProject.dates_text}</span>
             </h2>
             <p className="text-xs text-emerald-200/80 mt-1">
               Desglossament complet de despeses imputades organitzat per partides pressupostàries.
@@ -1033,7 +1033,7 @@ function DespesesContent() {
                             {avisosFactura(d)}
                           </td>
                           <td className="py-3 px-4 text-slate-600 whitespace-nowrap text-xs">
-                            {d.data_emissio || "-"}
+                            {formatDateCa(d.data_emissio)}
                           </td>
                           <td className="py-3 px-4 max-w-xs">
                             <div className="font-semibold text-slate-900 truncate" title={d.proveidor}>
@@ -1290,7 +1290,7 @@ function DespesesContent() {
                     </td>
 
                     <td className="py-3 px-4 text-slate-600 whitespace-nowrap text-xs">
-                      {despesa.data_emissio || "-"}
+                      {formatDateCa(despesa.data_emissio)}
                     </td>
 
                     <td className="py-3 px-4 text-right">

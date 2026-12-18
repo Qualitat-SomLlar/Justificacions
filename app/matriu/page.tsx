@@ -8,6 +8,7 @@ import { disponibleOf, importNoSubvencionable, pctNoSubvencionable } from "@/lib
 import { Despesa } from "@/lib/types";
 import { findTotalsFactura } from "@/lib/factures";
 import { sortPartides } from "@/lib/sort";
+import { formatDateCa } from "@/lib/periode";
 
 const PAGE_SIZE = 100;
 const SENSE_CORRESPONDENCIA = "SENSE_CORRESPONDENCIA";
@@ -521,7 +522,7 @@ export default function MatriuPage() {
                       </span>
                     </td>
                     <td className="py-2 px-3 text-slate-500 border-r border-slate-100 whitespace-nowrap text-[11px]">
-                      {d.data_emissio || "-"}
+                      {formatDateCa(d.data_emissio)}
                     </td>
                     <td className={`py-2 px-3 text-right border-r border-slate-100 whitespace-nowrap ${d.base_imposable < 0 ? "text-rose-600" : "text-slate-600"}`}>
                       {fmtEur(d.base_imposable)}

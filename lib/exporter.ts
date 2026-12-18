@@ -3,6 +3,7 @@ import { Despesa, Imputacio, Projecte, Partida, Equivalencia } from "./types";
 import { disponibleOf, importNoSubvencionable, pctNoSubvencionable } from "./sync_utils";
 import { cleanStr } from "./parser";
 import { findTotalsFactura } from "./factures";
+import { avuiCa, formatDateCa } from "./periode";
 
 const BASE_HEADERS = [
   "NUM. APUNTE",
@@ -157,7 +158,7 @@ export function exportJustificacionsExcel(
   // 1. Resum Global Sheet
   const resumData: any[][] = [
     ["RESUM GENERAL DE JUSTIFICACIONS - SOM LLAR", "", "", "", ""],
-    ["Exercici:", exercici, "", "Data generació:", new Date().toLocaleDateString("ca-ES")],
+    ["Exercici:", exercici, "", "Data generació:", avuiCa()],
     [],
     ["Partida", "Descripció Partida", "Num. Despeses", "Cost Total (€)", "Total Factura (€)", "Total Cobert (€)", "Total Disponible (€)", "Estat"]
   ];
@@ -307,8 +308,8 @@ export function exportJustificacionsExcel(
         d.proveidor,
         d.cif,
         d.factura,
-        d.data_emissio,
-        d.data_pagament,
+        d.data_emissio ? formatDateCa(d.data_emissio) : "",
+        d.data_pagament ? formatDateCa(d.data_pagament) : "",
         d.descripcio_linia,
         d.any_fiscal,
         d.base_imposable,

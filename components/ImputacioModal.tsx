@@ -324,7 +324,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             </div>
             <div>
               <span className="text-slate-400 block">Data Emissió:</span>
-              <span className="font-semibold">{despesa.data_emissio || "-"}</span>
+              <span className="font-semibold">{formatDateCa(despesa.data_emissio)}</span>
             </div>
             <div>
               <span className="text-slate-400 block">Pis / Immoble:</span>

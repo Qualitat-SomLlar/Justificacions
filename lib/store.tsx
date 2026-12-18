@@ -44,6 +44,7 @@ import {
   importNoSubvencionable,
   pctNoSubvencionable
 } from "./sync_utils";
+import { formatDateCa } from "./periode";
 
 /**
  * - checking: waiting for the Firebase session and the schema version
@@ -1035,7 +1036,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     const nsText = nsPct > 0 && currentDespesa
       ? ` | No subvencionable: ${nsPct}% (${importNoSubvencionable({ ...currentDespesa, percentatge_total: round2(newImps.reduce((a, i) => a + i.percentatge, 0)), import_total: round2(newImps.reduce((a, i) => a + i.import, 0)), no_subvencionable: { percentatge: nsPct } }).toFixed(2)}€)${nsMotiu ? `, motiu: ${nsMotiu}` : ""}`
       : canviaNs ? " | No subvencionable: eliminat" : "";
-    const pfText = revisaPf ? ` | Període facturat revisat: ${periodeFacturatRevisat!.desde} a ${periodeFacturatRevisat!.fins}` : "";
+    const pfText = revisaPf ? ` | Període facturat revisat: ${formatDateCa(periodeFacturatRevisat!.desde)} a ${formatDateCa(periodeFacturatRevisat!.fins)}` : "";
     recordLog(
       "imputacio",
       `Imputació de Factura: ${currentDespesa?.ndoc_a3 || despesaId}`,
