@@ -1,4 +1,5 @@
 import { CampCorregible, CorreccioDespesa, Despesa } from "./types";
+import { formatDateCa } from "./periode";
 
 /** Fields of a despesa that can be corrected in the app, in the order they are shown */
 export const CAMPS_CORREGIBLES: { camp: CampCorregible; label: string; tipus: "text" | "data" | "import" }[] = [
@@ -107,7 +108,10 @@ export function reaplicarCorreccio(fromA3: Despesa, correccio: CorreccioDespesa)
 /** Text «field: A3 value → corrected value» of each corrected field, for tooltips and the change log. */
 export function resumCorreccio(c: CorreccioDespesa | undefined): string[] {
   if (!c) return [];
-  return (Object.keys(c.valors) as CampCorregible[]).map(k => `${labelCamp(k)}: ${c.originals[k] ?? "—"} → ${c.valors[k]}`);
+  return (Object.keys(c.valors) as CampCorregible[]).map(k => {
+    const fmt = (v: string | number | undefined) => (v === undefined ? "—" : k === "data_emissio" ? formatDateCa(String(v)) : v);
+    return `${labelCamp(k)}: ${fmt(c.originals[k])} → ${fmt(c.valors[k])}`;
+  });
 }
 
 /**

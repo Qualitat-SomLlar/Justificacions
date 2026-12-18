@@ -54,3 +54,9 @@ export function formatDateCa(dateIso: string | undefined | null): string {
 export function formatPeriode(periode: Periode | null): string {
   return periode ? `${formatDateCa(periode.from)} – ${formatDateCa(periode.to)}` : "sense període definit";
 }
+
+/** Today as dd/mm/yyyy (local date). */
+export function avuiCa(): string {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}

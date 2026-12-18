@@ -6,6 +6,7 @@ import { useJustificacions } from "@/lib/store";
 import { Projecte } from "@/lib/types";
 import { centreCost } from "@/lib/projectes_sync";
 import SyncProjectesModal from "@/components/SyncProjectesModal";
+import { formatPeriode, parsePeriode } from "@/lib/periode";
 
 type SortField = "codi" | "financador" | "area" | "dates_text" | "impsCount" | "actiu";
 type SortOrder = "asc" | "desc";
@@ -334,7 +335,7 @@ export default function ProjectesPage() {
                     </td>
                     <td className="py-3 px-4 text-slate-500 text-xs flex items-center space-x-1.5 pt-3.5">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{proj.dates_text || "-"}</span>
+                      <span>{parsePeriode(proj.dates_text) ? formatPeriode(parsePeriode(proj.dates_text)) : proj.dates_text || "-"}</span>
                     </td>
                     <td className="py-3 px-4 text-center font-bold text-slate-700">
                       {impsCount}
