@@ -186,13 +186,14 @@ describe("exportInformeProjecteExcel", () => {
   it("the invoices sheet lists every imputation and marks the ones outside the period", () => {
     const { factures } = read();
     expect(factures[0][0]).toBe("DATA EMISSIÓ");
-    const a = factures.find(r => r[1] === "A")!;
-    const c = factures.find(r => r[1] === "C")!;
+    expect(factures[0][1]).toBe("DATA PAGAMENT");
+    const a = factures.find(r => r[2] === "A")!;
+    const c = factures.find(r => r[2] === "C")!;
     expect(a[0]).toBe("10/02/2026");
-    expect(a[10]).toBe(100);
-    expect(a[11] || "").toBe("");
-    expect(c[11]).toBe("SÍ");
-    expect(factures.find(r => r[0] === "TOTAL")![10]).toBe(130);
+    expect(a[11]).toBe(100);
+    expect(a[12] || "").toBe("");
+    expect(c[12]).toBe("SÍ");
+    expect(factures.find(r => r[0] === "TOTAL")![11]).toBe(130);
   });
 
   it("shows '-' instead of numbers when the project has no budget", () => {

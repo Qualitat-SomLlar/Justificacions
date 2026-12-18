@@ -72,13 +72,14 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
   XLSX.utils.book_append_sheet(wb, wsResum, "Resum");
 
   const header = [
-    "DATA EMISSIÓ", "NDOC_A3", "FACTURA", "PROVEÏDOR", "CIF", "PARTIDA", "DESCRIPCIÓ LÍNIA",
+    "DATA EMISSIÓ", "DATA PAGAMENT", "NDOC_A3", "FACTURA", "PROVEÏDOR", "CIF", "PARTIDA", "DESCRIPCIÓ LÍNIA",
     "TOTAL FACTURA", "COST PARTIDA", "% IMPUTAT", "IMPORT IMPUTAT", "FORA DE PERÍODE", "EXERCICI", "OBSERVACIONS",
   ];
   const rows: any[][] = [header];
   for (const f of files) {
     rows.push([
       formatDateCa(f.despesa.data_emissio),
+      f.despesa.data_pagament ? formatDateCa(f.despesa.data_pagament) : "",
       f.despesa.ndoc_a3,
       f.despesa.factura,
       f.despesa.proveidor,
@@ -95,15 +96,15 @@ export function exportInformeProjecteExcel(informe: InformeProjecte, exercici: n
     ]);
   }
   rows.push([]);
-  rows.push(["TOTAL", "", "", "", "", "", "", "", "", "", total, "", "", ""]);
+  rows.push(["TOTAL", "", "", "", "", "", "", "", "", "", "", total, "", "", ""]);
 
   const wsFactures = XLSX.utils.aoa_to_sheet(rows);
   wsFactures["!cols"] = [
-    { wch: 13 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 12 }, { wch: 28 },
+    { wch: 13 }, { wch: 13 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 12 }, { wch: 28 },
     { wch: 40 }, { wch: 15 }, { wch: 15 }, { wch: 11 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 30 },
   ];
-  formatColumns(wsFactures, 1, [7, 8, 10], "#,##0.00");
-  formatColumns(wsFactures, 1, [9], "0.00%");
+  formatColumns(wsFactures, 1, [8, 9, 11], "#,##0.00");
+  formatColumns(wsFactures, 1, [10], "0.00%");
   XLSX.utils.book_append_sheet(wb, wsFactures, "Factures");
 
   // Budget committed with the funder, by category

@@ -26,6 +26,7 @@ import {
   Scale,
 } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
+import PageJump from "@/components/PageJump";
 import { Despesa, ModeImputacioBloc, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
@@ -1340,6 +1341,7 @@ function DespesesContent() {
               Pàgina <strong>{safePage}</strong> de <strong>{totalPages}</strong>
             </span>
             <div className="flex items-center space-x-2">
+              <PageJump page={safePage} totalPages={totalPages} onChange={setCurrentPage} />
               <button
                 onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
                 disabled={safePage === 1}
