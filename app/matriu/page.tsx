@@ -165,7 +165,8 @@ export default function MatriuPage() {
         return (
           (d.proveidor || "").toLowerCase().includes(term) ||
           (d.factura || "").toLowerCase().includes(term) ||
-          (d.ndoc_a3 || "").toLowerCase().includes(term)
+          (d.ndoc_a3 || "").toLowerCase().includes(term) ||
+          (d.descripcio_linia || "").toLowerCase().includes(term)
         );
       }
       return true;
@@ -333,8 +334,8 @@ export default function MatriuPage() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" aria-hidden="true" />
               <input
                 type="text"
-                aria-label="Filtrar per proveïdor, factura o document A3"
-                placeholder="Filtrar per proveïdor, factura..."
+                aria-label="Filtrar per proveïdor, factura, document A3 o concepte"
+                placeholder="Filtrar per proveïdor, factura, concepte..."
                 value={searchFilter}
                 onChange={(e) => {
                   setSearchFilter(e.target.value);
@@ -397,7 +398,7 @@ export default function MatriuPage() {
             <thead className="sticky top-0 bg-white z-20 shadow-sm">
               {/* Row 1: Finançador */}
               <tr className="bg-slate-50 text-[10px] text-slate-500 font-bold border-b border-slate-200">
-                <th colSpan={8} className="px-3 py-1 border-r border-slate-200 bg-slate-100/70">
+                <th colSpan={9} className="px-3 py-1 border-r border-slate-200 bg-slate-100/70">
                   DADES COMPTABLES I FISCALS (A3)
                 </th>
                 <th colSpan={4} className="px-3 py-1 border-r border-slate-200 bg-emerald-50/70 text-emerald-800 text-center">
@@ -419,7 +420,7 @@ export default function MatriuPage() {
 
               {/* Row 2: Project Code & Dates */}
               <tr className="bg-slate-50 text-[10px] font-bold border-b border-slate-200">
-                <th colSpan={8} className="px-3 py-1 border-r border-slate-200 text-slate-400">
+                <th colSpan={9} className="px-3 py-1 border-r border-slate-200 text-slate-400">
                   SOM LLAR
                 </th>
                 <th colSpan={2} className="px-3 py-1 border-r border-slate-200 text-center text-slate-500">
@@ -447,6 +448,7 @@ export default function MatriuPage() {
                 {sortTh({ sortId: "ndoc_a3", label: "Doc A3", title: "Ordenar per Doc A3", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "factura", label: "Factura", title: "Ordenar per Factura", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "proveidor", label: "Proveïdor", title: "Ordenar per Proveïdor", className: "border-slate-200 hover:bg-slate-200/80" })}
+                {sortTh({ sortId: "descripcio_linia", label: "Concepte", title: "Ordenar per Concepte (descripció de la línia a l'A3)", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "partida_id", label: "Partida", title: "Ordenar per Partida", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "data_emissio", label: "Data", title: "Ordenar per Data", className: "border-slate-200 hover:bg-slate-200/80" })}
                 {sortTh({ sortId: "base_imposable", label: "Base", title: "Ordenar per Base", className: "border-slate-200 hover:bg-slate-200/80", align: "right" })}
@@ -506,6 +508,9 @@ export default function MatriuPage() {
                     </td>
                     <td className="py-2 px-3 font-medium text-slate-900 border-r border-slate-100 max-w-xs truncate" title={d.proveidor}>
                       {d.proveidor}
+                    </td>
+                    <td className="py-2 px-3 text-slate-600 border-r border-slate-100 min-w-[12rem] max-w-xs truncate" title={d.descripcio_linia}>
+                      {d.descripcio_linia || "-"}
                     </td>
                     <td className="py-2 px-3 text-slate-600 border-r border-slate-100 whitespace-nowrap">
                       <span
@@ -587,7 +592,7 @@ export default function MatriuPage() {
 
               {totalRows === 0 && (
                 <tr>
-                  <td colSpan={12 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
+                  <td colSpan={13 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
                     <Table2 className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <p className="font-semibold text-sm">No s'han trobat dades a la matriu</p>
                     {despeses.length === 0 ? (
