@@ -8,6 +8,7 @@ import { importImputable, percentCents } from "@/lib/sync_utils";
 import { formatDateCa, formatPeriode, isOutsidePeriode, parsePeriode } from "@/lib/periode";
 import { execucioOf, imputatPerProjecte } from "@/lib/pressupost";
 import { sortProjectes } from "@/lib/sort";
+import { foraPeriodeRevisat } from "@/lib/informes";
 import CanvisA3Llista from "./CanvisA3Llista";
 
 interface ImputacioModalProps {
@@ -181,16 +182,23 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
     () => imputatPerProjecte(imputacions.filter(imp => imp.despesa_id !== despesa.id)),
     [imputacions, despesa.id]
   );
-  const rowWarnings = (row: AllocationRow): { level: "warn" | "danger"; text: string }[] => {
+  const rowWarnings = (row: AllocationRow): { level: "info" | "warn" | "danger"; text: string }[] => {
     const p = projectes.find(item => item.id === row.projecte_id);
     if (!p) return [];
-    const warnings: { level: "warn" | "danger"; text: string }[] = [];
+    const warnings: { level: "info" | "warn" | "danger"; text: string }[] = [];
     const periode = parsePeriode(p.dates_text);
     if (isOutsidePeriode(despesa.data_emissio, periode)) {
-      warnings.push({
-        level: "warn",
-        text: `La data de la factura (${formatDateCa(despesa.data_emissio)}) és fora del període de justificació de ${p.codi} (${formatPeriode(periode)}). Aquesta despesa podria no ser elegible.`,
-      });
+      // Once the exceptional imputation has been reviewed (Informes), it's only a note, not a warning
+      const guardada = imputacions.find(imp => imp.despesa_id === despesa.id && imp.projecte_id === p.id);
+      warnings.push(guardada && foraPeriodeRevisat(guardada, despesa, p)
+        ? {
+            level: "info",
+            text: `Imputació excepcional fora del període de ${p.codi} (${formatPeriode(periode)}), ja revisada.`,
+          }
+        : {
+            level: "warn",
+            text: `La data de la factura (${formatDateCa(despesa.data_emissio)}) és fora del període de justificació de ${p.codi} (${formatPeriode(periode)}). Aquesta despesa podria no ser elegible.`,
+          });
     }
     const ex = execucioOf(p.pressupost_total, (importedByOthers.get(p.id) || 0) + row.import);
     const fmt = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -416,10 +424,14 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                   key={wi}
                   role="status"
                   className={`p-2.5 rounded-lg border text-xs flex items-start space-x-2 ${
-                    w.level === "danger" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-amber-50 border-amber-200 text-amber-800"
+                    w.level === "danger" ? "bg-rose-50 border-rose-200 text-rose-800"
+                      : w.level === "info" ? "bg-slate-50 border-slate-200 text-slate-600"
+                      : "bg-amber-50 border-amber-200 text-amber-800"
                   }`}
                 >
-                  <AlertTriangle className={`w-3.5 h-3.5 flex-shrink-0 mt-0.5 ${w.level === "danger" ? "text-rose-600" : "text-amber-600"}`} />
+                  {w.level === "info"
+                    ? <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-slate-500" />
+                    : <AlertTriangle className={`w-3.5 h-3.5 flex-shrink-0 mt-0.5 ${w.level === "danger" ? "text-rose-600" : "text-amber-600"}`} />}
                   <span>{w.text}</span>
                 </div>
               ))}

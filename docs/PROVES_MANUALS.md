@@ -85,6 +85,7 @@ Canvis de l'A3, justificació presentada, factures d'un altre exercici, avís de
 - [ ] Amb la justificació d'un projecte marcada com a presentada, el seu import no es pot canviar des de la imputació, en bloc ni des de l'Excel de treball, i una càrrega de l'A3 el manté i avisa de la diferència.
 - [ ] Una factura del 2027 imputada a un projecte que acaba el 2026 surt a l'informe 2026 del projecte, amb l'etiqueta de l'exercici, i a l'Excel.
 - [ ] Marcar com a revisat un avís de fora de període el treu del panell; *Desfer* el torna a posar.
+- [ ] Un cop revisada, la imputació fora de període ja no surt com a avís en obrir la factura al diàleg d'imputació (només una nota grisa «ja revisada»).
 - [ ] L'Excel de treball amb un cost diferent del de l'A3 no es pot importar fins que es tria què fer.
 
 ## 7d. Permisos
