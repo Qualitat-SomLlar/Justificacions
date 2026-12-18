@@ -9,6 +9,7 @@ import { formatDateCa, formatPeriode, isOutsidePeriode, parsePeriode } from "@/l
 import { execucioOf, imputatPerProjecte } from "@/lib/pressupost";
 import { sortProjectes } from "@/lib/sort";
 import { foraPeriodeRevisat } from "@/lib/informes";
+import { diesPeriode, extreurePeriodeFacturat, periodeFacturatRevisat, suggerimentPeriode } from "@/lib/periode_facturat";
 import CanvisA3Llista from "./CanvisA3Llista";
 
 interface ImputacioModalProps {
@@ -33,6 +34,8 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   // Share of the invoice that can't be charged to any project (e.g. months outside the funded period)
   const [nsPct, setNsPct] = useState(0);
   const [nsMotiu, setNsMotiu] = useState("");
+  // Rows where the billed-period suggestion was applied in this dialog (so it isn't applied twice)
+  const [aplicats, setAplicats] = useState<Set<number>>(new Set());
 
   // Preload existing allocations once per despesa: later store updates (e.g. a Firestore
   // snapshot) must not overwrite what the user is typing
@@ -123,6 +126,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
 
   const handleProjectChange = (index: number, projId: string) => {
     updateRow(index, { projecte_id: projId });
+    setAplicats(prev => { const n = new Set(prev); n.delete(index); return n; });
   };
 
   const selectedIds = new Set(allocations.map(a => a.projecte_id));
@@ -145,6 +149,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
 
   const handleRemoveRow = (index: number) => {
     setAllocations(prev => closeTo100(prev.filter((_, i) => i !== index)));
+    setAplicats(new Set());
   };
 
   const handleSet100 = (index: number) => {
@@ -175,6 +180,29 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
     setNsPct(Math.max(0, round4((Math.abs(Number.isFinite(val) ? val : 0) / Math.abs(totalImputable)) * 100)));
   };
   const handleNsRestant = () => setNsPct(Math.max(0, round4(100 - totalImputatPercent)));
+
+  // Billed period (supplies, insurance...) read from the A3 description: suggestion per project, to confirm
+  const periodeFacturat = useMemo(() => extreurePeriodeFacturat(despesaActual.descripcio_linia), [despesaActual.descripcio_linia]);
+  const suggerimentDe = (row: AllocationRow) => {
+    const p = projectes.find(item => item.id === row.projecte_id);
+    return p ? suggerimentPeriode(periodeFacturat, parsePeriode(p.dates_text)) : null;
+  };
+  const hiHaSuggeriment = allocations.some(r => suggerimentDe(r));
+  const suggerimentRevisat = periodeFacturatRevisat(despesaActual, periodeFacturat);
+  const fmtPct2 = (n: number) => n.toLocaleString("ca-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const aplicarSuggeriment = (index: number) => {
+    const row = allocations[index];
+    const s = suggerimentDe(row);
+    if (!s || aplicats.has(index)) return;
+    const nou = round4((row.percentatge * s.pctDins) / 100);
+    const fora = round4(row.percentatge - nou);
+    updateRow(index, { percentatge: nou, import: importFromPercent(nou) });
+    setNsPct(prev => round4(prev + fora));
+    if (!nsMotiu.trim()) {
+      setNsMotiu(`Període facturat ${formatDateCa(s.periode.desde)}–${formatDateCa(s.periode.fins)}: ${s.diesTotal - s.diesDins} de ${s.diesTotal} dies fora del període de ${codiProjecte(row.projecte_id)}`);
+    }
+    setAplicats(prev => new Set(prev).add(index));
+  };
 
   // Same criterion as the store (whole hundredths of a percent)
   const cents = percentCents(totalAssignatPercent);
@@ -239,7 +267,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   const handleSave = () => {
     if (saveBlockReason) return;
     // Not saved (read-only, submitted project...): keep the dialog open with what was typed
-    if (saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal, { percentatge: nsPct, motiu: nsMotiu })) onClose();
+    if (saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal, { percentatge: nsPct, motiu: nsMotiu }, hiHaSuggeriment && periodeFacturat ? periodeFacturat : undefined)) onClose();
   };
 
   return (
@@ -303,6 +331,14 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
               <span className="font-semibold">{despesa.pis || "-"}</span>
             </div>
           </div>
+
+          {periodeFacturat && (
+            <p className="text-xs text-slate-600">
+              <span className="text-slate-400">Període facturat (segons la descripció d&apos;A3):</span>{" "}
+              <strong>{formatDateCa(periodeFacturat.desde)} – {formatDateCa(periodeFacturat.fins)}</strong>{" "}
+              ({diesPeriode(periodeFacturat.desde, periodeFacturat.fins)} dies)
+            </p>
+          )}
 
           {despesaActual.modificat_a3 && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
@@ -436,6 +472,41 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                   <span>La justificació de {codiProjecte(row.projecte_id)} ja està presentada: aquest import no es pot canviar.</span>
                 </p>
               )}
+
+              {(() => {
+                const s = suggerimentDe(row);
+                if (!s || bloquejada) return null;
+                const codi = codiProjecte(row.projecte_id);
+                const aplicat = aplicats.has(idx);
+                return (
+                  <div role="status" className="p-2.5 rounded-lg border text-xs bg-sky-50 border-sky-200 text-sky-900 space-y-2">
+                    <p>
+                      Període facturat {formatDateCa(s.periode.desde)} – {formatDateCa(s.periode.fins)} ({s.diesTotal} dies):{" "}
+                      {s.diesDins === 0
+                        ? <>cap dia és dins del període de {codi}.</>
+                        : <>{s.diesDins} dies dins del període de {codi} ({fmtPct2(s.pctDins)}%).</>}
+                      {" "}<strong>Suggeriment:</strong> imputar a {codi} el {fmtPct2(s.pctDins)}% d&apos;aquesta línia i passar la resta a no subvencionable.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => aplicarSuggeriment(idx)}
+                        disabled={aplicat}
+                        className="px-2 py-0.5 rounded bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-semibold transition-colors disabled:opacity-50 disabled:cursor-default"
+                      >
+                        {aplicat ? "Suggeriment aplicat" : "Aplicar suggeriment"}
+                      </button>
+                      <span className="text-sky-800/80">
+                        {aplicat
+                          ? "Reviseu els valors i deseu per confirmar-ho."
+                          : suggerimentRevisat
+                            ? "Ja es va revisar: en desar es manté el que hi hagi."
+                            : "És una proposta: es pot aplicar o modificar abans de desar."}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {rowWarnings(row).map((w, wi) => (
                 <div

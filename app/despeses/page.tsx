@@ -28,6 +28,8 @@ import {
 import { useJustificacions } from "@/lib/store";
 import PageJump from "@/components/PageJump";
 import { importNoSubvencionable } from "@/lib/sync_utils";
+import { suggerimentsPendents } from "@/lib/periode_facturat";
+import { formatDateCa } from "@/lib/periode";
 import { Despesa, ModeImputacioBloc, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
@@ -97,6 +99,24 @@ function DespesesContent() {
 
   // Invoices split across several partides: the whole invoice, to justify each part with its total
   const repartides = useMemo(() => findFacturesRepartides(despeses), [despeses]);
+
+  // Billed period (supplies, insurance...) partly outside an imputed project's period, not reviewed yet
+  const suggerimentsPeriode = useMemo(() => {
+    const projectesById = new Map(projectes.map(p => [p.id, p]));
+    const impsByDespesa = new Map<string, typeof imputacions>();
+    for (const i of imputacions) {
+      const l = impsByDespesa.get(i.despesa_id);
+      if (l) l.push(i); else impsByDespesa.set(i.despesa_id, [i]);
+    }
+    const result = new Map<string, ReturnType<typeof suggerimentsPendents>>();
+    for (const d of despeses) {
+      const imps = impsByDespesa.get(d.id);
+      if (!imps) continue;
+      const s = suggerimentsPendents(d, imps, projectesById);
+      if (s.length > 0) result.set(d.id, s);
+    }
+    return result;
+  }, [despeses, imputacions, projectes]);
   // A3 documents whose lines don't add up to the document total by a few cents
   const desquadresDocument = useMemo(() => findDesquadresDocument(despeses), [despeses]);
   const teDesquadre = (d: Despesa) => desquadreOf(d) !== 0 || desquadresDocument.has(d.id);
@@ -106,7 +126,8 @@ function DespesesContent() {
     const desquadre = desquadreOf(d);
     const repartida = repartides.get(d.id);
     const desquadreDoc = desquadresDocument.get(d.id);
-    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3 && !d.correccio && !d.no_subvencionable) return null;
+    const suggeriments = suggerimentsPeriode.get(d.id);
+    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3 && !d.correccio && !d.no_subvencionable && !suggeriments) return null;
     return (
       <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
         {desquadre !== 0 && (
@@ -123,6 +144,14 @@ function DespesesContent() {
             title={`Les línies del document A3 sumen ${fmtEur(desquadreDoc.total_linies)} € (base + IVA − IRPF) i el total del document és ${fmtEur(desquadreDoc.total_document)} €.`}
           >
             Desquadre A3 {desquadreDoc.diferencia > 0 ? "+" : ""}{fmtEur(desquadreDoc.diferencia)} €
+          </span>
+        )}
+        {suggeriments && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold whitespace-nowrap"
+            title={suggeriments.map(({ projecte, suggeriment: s }) => `Període facturat ${formatDateCa(s.periode.desde)}–${formatDateCa(s.periode.fins)}: ${s.diesDins} de ${s.diesTotal} dies dins del període de ${projecte.codi} (${fmtPct(s.pctDins)}%).`).join("\n") + "\nObriu la factura per aplicar o modificar el suggeriment."}
+          >
+            Període facturat: suggeriment pendent
           </span>
         )}
         {d.no_subvencionable && (
@@ -347,6 +376,7 @@ function DespesesContent() {
       if (selectedEstat === "desquadre" && !teDesquadre(d)) return false;
       if (selectedEstat === "corregida" && !d.correccio) return false;
       if (selectedEstat === "repartida" && !repartides.has(d.id)) return false;
+      if (selectedEstat === "suggeriment_periode" && !suggerimentsPeriode.has(d.id)) return false;
 
       if (selectedPis !== "tots" && d.pis !== selectedPis) {
         return false;
@@ -354,7 +384,7 @@ function DespesesContent() {
 
       return true;
     });
-  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap, repartides, desquadresDocument]);
+  }, [despeses, searchTerm, selectedPartida, selectedEstat, selectedPis, selectedProjecte, projectImputacionsMap, repartides, desquadresDocument, suggerimentsPeriode]);
 
   // Group filtered despeses by Partida (for "Per Partides" view)
   const despesesByPartida = useMemo(() => {
@@ -760,6 +790,7 @@ function DespesesContent() {
               <option value="desquadre">Desquadre de cèntims</option>
               <option value="corregida">Corregides a la web</option>
               <option value="repartida">Factura repartida en diverses partides</option>
+              <option value="suggeriment_periode">Període facturat: suggeriment pendent ({suggerimentsPeriode.size})</option>
             </select>
           </div>
 
