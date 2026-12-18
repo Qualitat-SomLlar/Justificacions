@@ -103,3 +103,7 @@ Canvis de l'A3, justificació presentada, factures d'un altre exercici, avís de
 - [ ] Després de pujar l'Excel d'A3, l'entrada de l'Historial porta el nom del fitxer i el full.
 - [ ] A *Despeses* i a la *Matriu*, escriure un número a «Anar a la pàgina» i prémer Enter porta a aquella pàgina (un número fora de rang va a la primera o l'última).
 - [ ] El menú té *Instruccions* i els enllaços de la pàgina porten a cada apartat.
+- [ ] Al diàleg d'imputació, una factura de 90 € amb 33,33% a un projecte i «Omplir restant» a *Part no subvencionable* queda completa (60 € no subvencionables, 0 € pendents).
+- [ ] La *Matriu* i el seu Excel mostren el % i l'import no subvencionable; el *Pendent d'imputar* del quadre de comandament no hi compta.
+- [ ] A *Despeses* la factura porta l'etiqueta «No subvencionable X%» amb el motiu en passar-hi el ratolí.
+- [ ] Una nova càrrega de l'A3 conserva la part no subvencionable (com a %).

@@ -118,13 +118,38 @@ export function importImputable(d: { cost_total: number }): number {
   return d.cost_total || 0;
 }
 
+type AmbNoSubvencionable = {
+  cost_total: number;
+  import_total?: number;
+  percentatge_total?: number;
+  no_subvencionable?: { percentatge: number };
+};
+
+/** % of the invoice marked as not eligible (0 when none). */
+export function pctNoSubvencionable(d: { no_subvencionable?: { percentatge: number } }): number {
+  return d.no_subvencionable?.percentatge || 0;
+}
+
+/**
+ * € of the invoice marked as not eligible. When projects + not eligible add up to 100%, it is what
+ * the projects leave, so the invoice closes to the cent.
+ */
+export function importNoSubvencionable(d: AmbNoSubvencionable): number {
+  const pct = pctNoSubvencionable(d);
+  if (!pct) return 0;
+  const cost = importImputable(d);
+  if (percentCents((d.percentatge_total || 0) + pct) === 10000) return Math.round((cost - (d.import_total || 0)) * 100) / 100;
+  return Math.round(cost * pct) / 100;
+}
+
 /**
  * Amount of an invoice still to justify, the same in every screen and in the Excel export.
- * Excesses don't offset other invoices; credit notes (negative totals) keep their sign.
+ * What is marked as not eligible is not pending. Excesses don't offset other invoices; credit
+ * notes (negative totals) keep their sign.
  */
-export function disponibleOf(d: { cost_total: number; import_total: number }): number {
+export function disponibleOf(d: AmbNoSubvencionable & { import_total: number }): number {
   const base = importImputable(d);
-  const rest = base - (d.import_total || 0);
+  const rest = base - (d.import_total || 0) - importNoSubvencionable(d);
   return base >= 0 ? Math.max(0, rest) : Math.min(0, rest);
 }
 

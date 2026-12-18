@@ -30,6 +30,9 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
 
   const [allocations, setAllocations] = useState<AllocationRow[]>([]);
   const [comentariGlobal, setComentariGlobal] = useState("");
+  // Share of the invoice that can't be charged to any project (e.g. months outside the funded period)
+  const [nsPct, setNsPct] = useState(0);
+  const [nsMotiu, setNsMotiu] = useState("");
 
   // Preload existing allocations once per despesa: later store updates (e.g. a Firestore
   // snapshot) must not overwrite what the user is typing
@@ -37,6 +40,8 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   useEffect(() => {
     if (loadedFor.current === despesa.id) return;
     loadedFor.current = despesa.id;
+    setNsPct(despesa.no_subvencionable?.percentatge || 0);
+    setNsMotiu(despesa.no_subvencionable?.motiu || "");
     // Submitted projects first: at 100% the last line takes the cents and theirs can't change
     const presentat = (id: string) => Boolean(projectes.find(p => p.id === id)?.justificacio_presentada);
     const existing = imputacions
@@ -126,7 +131,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   const handleAddRow = () => {
     if (!availableProj) return;
     const totalCurrentPercent = allocations.reduce((acc, c) => acc + c.percentatge, 0);
-    const remainingPercent = Math.max(0, round4(100 - totalCurrentPercent));
+    const remainingPercent = Math.max(0, round4(100 - totalCurrentPercent - nsPct));
     setAllocations(closeTo100([
       ...allocations,
       {
@@ -149,17 +154,30 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   const handleSetRemaining = (index: number) => {
     const otherPercents = allocations.reduce((acc, c, i) => i === index ? acc : acc + c.percentatge, 0);
     const otherImports = allocations.reduce((acc, c, i) => i === index ? acc : acc + c.import, 0);
-    const rem = Math.max(0, round4(100 - otherPercents));
+    const rem = Math.max(0, round4(100 - otherPercents - nsPct));
     // Remaining amount computed in € so that the row closes the invoice to the cent
-    updateRow(index, { percentatge: rem, import: rem === 0 ? 0 : round2(totalImputable - otherImports) });
+    const nsImp = nsPct > 0 ? importFromPercent(nsPct) : 0;
+    updateRow(index, { percentatge: rem, import: rem === 0 ? 0 : round2(totalImputable - otherImports - nsImp) });
   };
 
   const totalImputatPercent = round2(allocations.reduce((acc, c) => acc + c.percentatge, 0));
   const totalImputatImport = round2(allocations.reduce((acc, c) => acc + c.import, 0));
-  const romanent = round2(totalImputable - totalImputatImport);
+  // Same rule as the store: at 100% the not eligible part takes what the projects leave
+  const totalAssignatPercent = round2(totalImputatPercent + nsPct);
+  const nsImport = nsPct <= 0 ? 0
+    : percentCents(totalAssignatPercent) === 10000 ? round2(totalImputable - totalImputatImport)
+    : importFromPercent(nsPct);
+  const romanent = round2(totalImputable - totalImputatImport - nsImport);
+
+  const handleNsPercent = (val: number) => setNsPct(Math.max(0, Number.isFinite(val) ? round4(val) : 0));
+  const handleNsImport = (val: number) => {
+    if (totalImputable === 0) return setNsPct(0);
+    setNsPct(Math.max(0, round4((Math.abs(Number.isFinite(val) ? val : 0) / Math.abs(totalImputable)) * 100)));
+  };
+  const handleNsRestant = () => setNsPct(Math.max(0, round4(100 - totalImputatPercent)));
 
   // Same criterion as the store (whole hundredths of a percent)
-  const cents = percentCents(totalImputatPercent);
+  const cents = percentCents(totalAssignatPercent);
   const isExact100 = cents === 10000;
   const isOver100 = cents > 10000;
   const isUnder100 = cents < 10000;
@@ -169,7 +187,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   const hasDuplicates = Array.from(projectCounts.values()).some(n => n > 1);
   const hasEmptyProject = allocations.some(a => !a.projecte_id && (a.percentatge > 0 || a.import !== 0));
   const saveBlockReason = isOver100
-    ? "La suma supera el 100%: ajusta el repartiment abans de guardar."
+    ? "La suma (projectes i no subvencionable) supera el 100%: ajusta el repartiment abans de guardar."
     : hasDuplicates
       ? "Hi ha un projecte repetit en més d'una línia: uneix-les en una sola."
       : hasEmptyProject
@@ -221,7 +239,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
   const handleSave = () => {
     if (saveBlockReason) return;
     // Not saved (read-only, submitted project...): keep the dialog open with what was typed
-    if (saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal)) onClose();
+    if (saveImputacions(despesa.id, allocations.map(({ original_projecte_id: _o, ...a }) => a), comentariGlobal, { percentatge: nsPct, motiu: nsMotiu })) onClose();
   };
 
   return (
@@ -439,6 +457,76 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             );
           })}
 
+          {/* Not eligible share */}
+          <fieldset className="p-4 rounded-xl bg-violet-50/60 border border-violet-200 space-y-3">
+            <legend className="sr-only">Part no subvencionable</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-6">
+                <p className="text-xs font-bold text-violet-900">Part no subvencionable</p>
+                <p className="text-[11px] text-violet-800/80 mt-0.5">
+                  La part de la factura que no es pot imputar a cap projecte (per exemple, mesos fora del període subvencionat). No compta com a pendent d&apos;imputar.
+                </p>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="ns-pct" className="block text-xs font-medium text-slate-500 mb-1">% No subv.</label>
+                <div className="relative">
+                  <input
+                    id="ns-pct"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={nsPct}
+                    onChange={(e) => handleNsPercent(parseFloat(e.target.value) || 0)}
+                    className="w-full pl-3 pr-6 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm font-bold text-slate-900 focus:ring-2 focus:ring-violet-400 focus:outline-none"
+                  />
+                  <Percent className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3" />
+                </div>
+              </div>
+              <div className="sm:col-span-3">
+                <label htmlFor="ns-imp" className="block text-xs font-medium text-slate-500 mb-1">Import no subv. (€)</label>
+                <div className="relative">
+                  <input
+                    id="ns-imp"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={Math.abs(nsImport)}
+                    onChange={(e) => handleNsImport(parseFloat(e.target.value) || 0)}
+                    className="w-full pl-3 pr-6 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm font-bold text-violet-800 focus:ring-2 focus:ring-violet-400 focus:outline-none"
+                  />
+                  <Euro className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3" />
+                </div>
+              </div>
+              <div className="sm:col-span-1" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleNsRestant}
+                className="px-2 py-0.5 rounded bg-white border border-violet-200 hover:bg-violet-100 text-violet-800 font-medium transition-colors"
+              >
+                Omplir restant
+              </button>
+              {nsPct > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNsPct(0)}
+                  className="px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium transition-colors"
+                >
+                  Treure
+                </button>
+              )}
+              <input
+                type="text"
+                value={nsMotiu}
+                onChange={(e) => setNsMotiu(e.target.value)}
+                placeholder="Motiu (ex.: 2 dels 3 mesos són fora del període subvencionat)"
+                aria-label="Motiu de la part no subvencionable"
+                className="flex-1 min-w-[14rem] px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-violet-400 focus:outline-none bg-white"
+              />
+            </div>
+          </fieldset>
+
           {/* Validation & Audit Bar */}
           <div className="pt-2 space-y-2">
             <div className="flex items-center justify-between text-xs sm:text-sm font-medium p-3 rounded-xl bg-slate-100 border border-slate-200">
@@ -447,9 +535,14 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
                 <span className={`font-bold text-base ${isOver100 ? "text-rose-600" : isExact100 ? "text-emerald-600" : "text-amber-600"}`}>
                   {totalImputatImport.toFixed(2)} € ({totalImputatPercent.toFixed(2)}%)
                 </span>
+                {nsPct > 0 && (
+                  <span className="block text-xs text-violet-700 font-normal">
+                    No subvencionable: {nsImport.toFixed(2)} € ({nsPct.toFixed(2)}%)
+                  </span>
+                )}
                 {isUnder100 && (
                   <span className="block text-xs text-slate-500 font-normal">
-                    Pendent d'imputar: {romanent.toFixed(2)} € ({Math.max(0, 100 - totalImputatPercent).toFixed(2)}%)
+                    Pendent d'imputar: {romanent.toFixed(2)} € ({Math.max(0, 100 - totalAssignatPercent).toFixed(2)}%)
                   </span>
                 )}
               </div>
@@ -467,7 +560,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
             {isExact100 && Math.abs(romanent) <= 0.05 && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>Imputació perfecta: la totalitat de la factura està assignada al 100%.</span>
+                <span>{nsPct > 0 ? "Factura completa: la part imputada als projectes i la no subvencionable sumen el 100%." : "Imputació perfecta: la totalitat de la factura està assignada al 100%."}</span>
               </div>
             )}
 
@@ -475,7 +568,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center space-x-2">
                 <Info className="w-4 h-4 text-amber-600 flex-shrink-0" />
                 <span>
-                  Imputació parcial ({totalImputatPercent.toFixed(2)}%): la quantia no assignada ({romanent.toFixed(2)} €) figurarà com a fons propis o despesa no subvencionada.
+                  Imputació parcial ({totalAssignatPercent.toFixed(2)}%): {romanent.toFixed(2)} € queden pendents d&apos;imputar. Si aquesta part no es pot imputar a cap projecte, indiqueu-la com a no subvencionable.
                 </span>
               </div>
             )}
@@ -484,7 +577,7 @@ export default function ImputacioModal({ despesa, onClose }: ImputacioModalProps
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-center space-x-2 animate-pulse">
                 <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0" />
                 <div>
-                  <p className="font-bold">⚠️ La suma supera el 100% ({totalImputatPercent.toFixed(2)}%)</p>
+                  <p className="font-bold">⚠️ La suma supera el 100% ({totalAssignatPercent.toFixed(2)}%)</p>
                   <p className="text-rose-700 mt-0.5">
                     No es pot imputar més del total de la factura: redueix algun percentatge o import per poder guardar.
                   </p>

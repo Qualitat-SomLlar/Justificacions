@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { Despesa, Imputacio, Projecte, Partida, Equivalencia } from "./types";
-import { disponibleOf } from "./sync_utils";
+import { disponibleOf, importNoSubvencionable, pctNoSubvencionable } from "./sync_utils";
 import { cleanStr } from "./parser";
 import { findTotalsFactura } from "./factures";
 
@@ -31,7 +31,10 @@ const BASE_HEADERS = [
   // Whole invoice, when its cost is split across partides or lines (the columns above are only the part of this row)
   "TOTAL FACTURA COMPLETA",
   "TOTAL COBERT",
-  "TOTAL DISPONIBLE"
+  "TOTAL DISPONIBLE",
+  // Share marked in the app as not chargeable to any project
+  "% NO SUBVENCIONABLE",
+  "NO SUBVENCIONABLE (€)"
 ];
 
 /** Columns an equivalence can choose to sort its invoices by in the exported partida sheet */
@@ -232,8 +235,9 @@ export function exportJustificacionsExcel(
 
     // Header Row 2: Centre Cost
     const row2: any[] = padding();
-    row2[BASE_HEADERS.length - 2] = "TOTAL COBERT";
-    row2[BASE_HEADERS.length - 1] = "TOTAL DISPONIBLE";
+    row2[BASE_HEADERS.length - 4] = "TOTAL COBERT";
+    row2[BASE_HEADERS.length - 3] = "TOTAL DISPONIBLE";
+    row2[BASE_HEADERS.length - 2] = "NO SUBVENCIONABLE";
     activeProjects.forEach(p => {
       row2.push(`CC: ${p.financador}/${p.area}/${p.codi}`);
       row2.push("");
@@ -314,7 +318,9 @@ export function exportJustificacionsExcel(
         d.total_factura,
         totalsFactura.get(d.id) ?? d.total_factura,
         totalCobert,
-        totalDisponible
+        totalDisponible,
+        pctNoSubvencionable(d) / 100,
+        importNoSubvencionable(d)
       ];
 
       // Append project pairs
@@ -335,8 +341,8 @@ export function exportJustificacionsExcel(
 
     const ws = XLSX.utils.aoa_to_sheet(sheetRows);
     // Amounts and percentages of the data rows (they start after the 7 header rows)
-    const amountCols = [18, 19, 20, 21, 22, 23, 24, 25];
-    const pctCols: number[] = [];
+    const amountCols = [18, 19, 20, 21, 22, 23, 24, 25, 27];
+    const pctCols: number[] = [26];
     activeProjects.forEach((_, i) => {
       pctCols.push(BASE_HEADERS.length + i * 2);
       amountCols.push(BASE_HEADERS.length + i * 2 + 1);
