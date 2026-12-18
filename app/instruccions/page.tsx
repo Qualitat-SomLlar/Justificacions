@@ -99,7 +99,7 @@ function Bloc({ s }: { s: Seccio }) {
 
 export default function InstruccionsPage() {
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black tracking-tight text-slate-900 flex items-center space-x-2">
           <BookOpen className="w-6 h-6 text-emerald-600" />
@@ -118,12 +118,12 @@ export default function InstruccionsPage() {
         ))}
       </nav>
 
-      <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {FLUX.map(s => <Bloc key={s.id} s={s} />)}
       </div>
 
       <h2 className="text-lg font-black text-slate-900 pt-2">Altres apartats</h2>
-      <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {ALTRES.map(s => <Bloc key={s.id} s={s} />)}
       </div>
     </div>
