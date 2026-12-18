@@ -152,7 +152,7 @@ export default function ImportModal({ onClose }: ImportModalProps) {
     try {
       // Let the spinner paint before the synchronous parse blocks the thread
       await yieldToBrowser();
-      const res = await importA3File(fileBuffer, selectedSheet, includeNegatius && negatiusSheet ? [negatiusSheet] : []);
+      const res = await importA3File(fileBuffer, selectedSheet, includeNegatius && negatiusSheet ? [negatiusSheet] : [], fileName);
       setExerciciImportat(exercici);
       setSummary(res);
     } catch (err: any) {

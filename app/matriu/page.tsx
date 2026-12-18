@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useDeferredValue } from "react";
 import { Table2, Download, Search, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
+import PageJump from "@/components/PageJump";
 import { disponibleOf } from "@/lib/sync_utils";
 import { Despesa } from "@/lib/types";
 import { findTotalsFactura } from "@/lib/factures";
@@ -283,6 +284,9 @@ export default function MatriuPage() {
         >
           <ChevronsRight className="w-4 h-4" aria-hidden="true" />
         </button>
+        <span className="pl-2">
+          <PageJump page={currentPage} totalPages={totalPages} onChange={setPage} />
+        </span>
       </div>
     </nav>
   );

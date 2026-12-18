@@ -111,7 +111,7 @@ interface JustificacionsContextType {
   runMigration: (plan: MigrationPlan) => Promise<void>;
   activeExercici: number;
   setActiveExercici: (y: number) => void;
-  importA3File: (fileBuffer: ArrayBuffer, preferredSheet?: string, extraSheets?: string[]) => Promise<ImportSummary>;
+  importA3File: (fileBuffer: ArrayBuffer, preferredSheet?: string, extraSheets?: string[], fileName?: string) => Promise<ImportSummary>;
   saveImputacions: (
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
@@ -845,7 +845,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   };
 
   // Import A3 File
-  const importA3File = async (fileBuffer: ArrayBuffer, preferredSheet?: string, extraSheets: string[] = []): Promise<ImportSummary> => {
+  const importA3File = async (fileBuffer: ArrayBuffer, preferredSheet?: string, extraSheets: string[] = [], fileName?: string): Promise<ImportSummary> => {
     if (readOnlyRef.current) {
       throw new Error(
         modeConsulta
@@ -974,7 +974,7 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
     recordLog(
       "importacio_a3",
       `Volcat d'Excel d'A3 Processat (exercici ${activeExercici})`,
-      `S'han processat ${summary.totalFilesLlegides} línies d'apunts. ${summary.facturesNoves} factures noves, ${summary.facturesExistents} ja existents (${summary.facturesModificades} amb canvis a l'A3, ${changedTotals.size} amb el cost canviat i els imports imputats recalculats) i ${summary.senseCorrespondencia} pendents de correspondència.${orfesEliminades > 0 ? ` S'han eliminat ${orfesEliminades} despeses sense imputacions que l'A3 ja no té (factura corregida o document repartit d'una altra manera).` : ""}${orfesAmbImputacions > 0 ? ` Atenció: ${orfesAmbImputacions} despeses que l'A3 ja no té tenen imputacions i s'han marcat com a modificades per revisar-les.` : ""}${congelades.length > 0 ? ` Atenció: ${congelades.length} imputacions de projectes amb la justificació presentada (${summary.projectesPresentatsAfectats.join(", ")}) mantenen l'import presentat encara que el cost de la factura ha canviat.` : ""}${nAltres > 0 ? ` Atenció: ${nAltres} factures tenen data d'un altre exercici i no s'han importat.` : ""}${summary.fullsAfegits?.length ? ` Fulls afegits: ${summary.fullsAfegits.join(", ")}.` : ""}${summary.liniesPersonalExcloses ? ` ${summary.liniesPersonalExcloses} línies de nòmines sense equivalència no s'han importat.` : ""}${personalsEliminades > 0 ? ` S'han eliminat ${personalsEliminades} despeses de nòmines desades per versions anteriors.` : ""}${docsDesapareguts.length > 0 ? ` Atenció: ${docsDesapareguts.length} documents existents dins del rang d'apunts del fitxer ja no hi apareixen (esborrats o renumerats a l'A3?): ${docsDesapareguts.slice(0, 30).join(", ")}${docsDesapareguts.length > 30 ? "…" : ""}.` : ""}`
+      `${fileName ? `Fitxer: ${fileName}${preferredSheet ? ` (full ${[preferredSheet, ...extraSheets].join(", ")})` : ""}. ` : ""}S'han processat ${summary.totalFilesLlegides} línies d'apunts. ${summary.facturesNoves} factures noves, ${summary.facturesExistents} ja existents (${summary.facturesModificades} amb canvis a l'A3, ${changedTotals.size} amb el cost canviat i els imports imputats recalculats) i ${summary.senseCorrespondencia} pendents de correspondència.${orfesEliminades > 0 ? ` S'han eliminat ${orfesEliminades} despeses sense imputacions que l'A3 ja no té (factura corregida o document repartit d'una altra manera).` : ""}${orfesAmbImputacions > 0 ? ` Atenció: ${orfesAmbImputacions} despeses que l'A3 ja no té tenen imputacions i s'han marcat com a modificades per revisar-les.` : ""}${congelades.length > 0 ? ` Atenció: ${congelades.length} imputacions de projectes amb la justificació presentada (${summary.projectesPresentatsAfectats.join(", ")}) mantenen l'import presentat encara que el cost de la factura ha canviat.` : ""}${nAltres > 0 ? ` Atenció: ${nAltres} factures tenen data d'un altre exercici i no s'han importat.` : ""}${summary.fullsAfegits?.length ? ` Fulls afegits: ${summary.fullsAfegits.join(", ")}.` : ""}${summary.liniesPersonalExcloses ? ` ${summary.liniesPersonalExcloses} línies de nòmines sense equivalència no s'han importat.` : ""}${personalsEliminades > 0 ? ` S'han eliminat ${personalsEliminades} despeses de nòmines desades per versions anteriors.` : ""}${docsDesapareguts.length > 0 ? ` Atenció: ${docsDesapareguts.length} documents existents dins del rang d'apunts del fitxer ja no hi apareixen (esborrats o renumerats a l'A3?): ${docsDesapareguts.slice(0, 30).join(", ")}${docsDesapareguts.length > 30 ? "…" : ""}.` : ""}`
     );
 
     return summary;

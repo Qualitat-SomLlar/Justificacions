@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { 
+  BookOpen,
   LayoutDashboard, 
   Receipt, 
   Table2, 
@@ -87,6 +88,7 @@ export default function Navbar() {
     { href: "/partides", label: "Partides", icon: FolderTree },
     { href: "/equivalencies", label: "Equivalències A3", icon: ArrowLeftRight },
     { href: "/historial", label: "Historial i Permisos", icon: History },
+    { href: "/instruccions", label: "Instruccions", icon: BookOpen },
   ];
 
   return (
