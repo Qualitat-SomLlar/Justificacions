@@ -126,7 +126,7 @@ type AmbNoSubvencionable = {
 };
 
 /** % of the invoice marked as not eligible (0 when none). */
-export function pctNoSubvencionable(d: { no_subvencionable?: { percentatge: number } }): number {
+export function pctNoSubvencionable(d: { cost_total?: number; no_subvencionable?: { percentatge: number } }): number {
   return d.no_subvencionable?.percentatge || 0;
 }
 
