@@ -33,9 +33,19 @@ export interface Despesa {
   /** What A3 changed since the last review (empty for changes detected before the detail was kept) */
   canvis_a3?: CanviA3[];
   es_compartida?: boolean;
+  /** Part of the cost that is deliberately not charged to any project (e.g. months outside the funded period) */
+  no_subvencionable?: NoSubvencionable;
   estat: 'pendent' | 'parcial' | 'completada' | 'excedida';
   percentatge_total: number;
   import_total: number;
+}
+
+/** Share of an invoice marked as not eligible: the amount is derived from the cost, so it follows A3 changes */
+export interface NoSubvencionable {
+  percentatge: number;
+  motiu?: string;
+  data: string;
+  usuari?: string;
 }
 
 /** A value of an invoice that changed in A3 between two uploads, pending review */

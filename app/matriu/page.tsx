@@ -4,7 +4,7 @@ import React, { useState, useMemo, useDeferredValue } from "react";
 import { Table2, Download, Search, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import PageJump from "@/components/PageJump";
-import { disponibleOf } from "@/lib/sync_utils";
+import { disponibleOf, importNoSubvencionable, pctNoSubvencionable } from "@/lib/sync_utils";
 import { Despesa } from "@/lib/types";
 import { findTotalsFactura } from "@/lib/factures";
 import { sortPartides } from "@/lib/sort";
@@ -193,6 +193,12 @@ export default function MatriuPage() {
       } else if (sortKey === "disponible") {
         valA = disponibleOf(a);
         valB = disponibleOf(b);
+      } else if (sortKey === "ns_perc") {
+        valA = pctNoSubvencionable(a);
+        valB = pctNoSubvencionable(b);
+      } else if (sortKey === "ns_imp") {
+        valA = importNoSubvencionable(a);
+        valB = importNoSubvencionable(b);
       } else {
         valA = (a as any)[sortKey] ?? "";
         valB = (b as any)[sortKey] ?? "";
@@ -393,7 +399,7 @@ export default function MatriuPage() {
                 <th colSpan={8} className="px-3 py-1 border-r border-slate-200 bg-slate-100/70">
                   DADES COMPTABLES I FISCALS (A3)
                 </th>
-                <th colSpan={2} className="px-3 py-1 border-r border-slate-200 bg-emerald-50/70 text-emerald-800 text-center">
+                <th colSpan={4} className="px-3 py-1 border-r border-slate-200 bg-emerald-50/70 text-emerald-800 text-center">
                   CONTROL
                 </th>
                 {matrixProjects.map(p => (
@@ -417,6 +423,9 @@ export default function MatriuPage() {
                 </th>
                 <th colSpan={2} className="px-3 py-1 border-r border-slate-200 text-center text-slate-500">
                   TOTALS
+                </th>
+                <th colSpan={2} className="px-3 py-1 border-r border-slate-200 text-center text-violet-700 bg-violet-50/70">
+                  NO SUBVENCIONABLES
                 </th>
                 {matrixProjects.map(p => (
                   <th
@@ -446,6 +455,8 @@ export default function MatriuPage() {
                 {/* Control columns */}
                 {sortTh({ sortId: "cobert", label: "Cobert (€)", title: "Ordenar per Cobert", className: "border-slate-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100", align: "right" })}
                 {sortTh({ sortId: "disponible", label: "Disponible (€)", title: "Ordenar per Disponible", className: "border-slate-200 bg-amber-50 text-amber-800 hover:bg-amber-100", align: "right" })}
+                {sortTh({ sortId: "ns_perc", label: "No subv. (%)", title: "Ordenar per % no subvencionable", className: "border-slate-200 bg-violet-50 text-violet-800 hover:bg-violet-100", align: "right" })}
+                {sortTh({ sortId: "ns_imp", label: "No subv. (€)", title: "Ordenar per import no subvencionable", className: "border-slate-200 bg-violet-50 text-violet-800 hover:bg-violet-100", align: "right" })}
 
                 {/* Project columns (% and €) */}
                 {matrixProjects.map(p => {
@@ -479,6 +490,8 @@ export default function MatriuPage() {
                 const impsPerc = impsPercentByDespesa.get(d.id);
                 const cobert = d.import_total;
                 const disponible = disponibleOf(d);
+                const nsPerc = pctNoSubvencionable(d);
+                const nsImp = importNoSubvencionable(d);
                 const senseCorrespondencia = !d.partida_id || d.partida_id === SENSE_CORRESPONDENCIA;
                 const partidaDesconeguda = !senseCorrespondencia && !partidaIds.has(d.partida_id);
 
@@ -527,8 +540,20 @@ export default function MatriuPage() {
                     <td className={`py-2 px-3 text-right font-semibold bg-emerald-50/30 border-r border-slate-100 whitespace-nowrap ${cobert < 0 ? "text-rose-600" : "text-emerald-700"}`}>
                       {fmtEur(cobert)}
                     </td>
-                    <td className={`py-2 px-3 text-right font-semibold bg-amber-50/30 border-r border-slate-200 whitespace-nowrap ${disponible < 0 ? "text-rose-600" : "text-amber-700"}`}>
+                    <td className={`py-2 px-3 text-right font-semibold bg-amber-50/30 border-r border-slate-100 whitespace-nowrap ${disponible < 0 ? "text-rose-600" : "text-amber-700"}`}>
                       {fmtEur(disponible)}
+                    </td>
+                    <td
+                      className="py-2 px-2 text-center bg-violet-50/30 border-r border-slate-100 whitespace-nowrap"
+                      title={d.no_subvencionable?.motiu ? `Motiu: ${d.no_subvencionable.motiu}` : undefined}
+                    >
+                      {nsPerc ? <span className="font-bold text-violet-700">{fmtPerc(nsPerc)}</span> : <span className="text-slate-300">-</span>}
+                    </td>
+                    <td
+                      className="py-2 px-3 text-right font-semibold bg-violet-50/30 border-r border-slate-200 whitespace-nowrap text-violet-700"
+                      title={d.no_subvencionable?.motiu ? `Motiu: ${d.no_subvencionable.motiu}` : undefined}
+                    >
+                      {nsPerc ? fmtEur(nsImp) : <span className="text-slate-300 font-normal">-</span>}
                     </td>
 
                     {/* Project Allocations */}
@@ -561,7 +586,7 @@ export default function MatriuPage() {
 
               {totalRows === 0 && (
                 <tr>
-                  <td colSpan={10 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
+                  <td colSpan={12 + matrixProjects.length * 2} className="py-12 text-center text-slate-400">
                     <Table2 className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <p className="font-semibold text-sm">No s'han trobat dades a la matriu</p>
                     {despeses.length === 0 ? (

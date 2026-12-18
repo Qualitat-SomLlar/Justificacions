@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useJustificacions } from "@/lib/store";
 import PageJump from "@/components/PageJump";
+import { importNoSubvencionable } from "@/lib/sync_utils";
 import { Despesa, ModeImputacioBloc, Partida } from "@/lib/types";
 import { imputatPerProjecte } from "@/lib/pressupost";
 import ImputacioModal from "@/components/ImputacioModal";
@@ -105,7 +106,7 @@ function DespesesContent() {
     const desquadre = desquadreOf(d);
     const repartida = repartides.get(d.id);
     const desquadreDoc = desquadresDocument.get(d.id);
-    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3 && !d.correccio) return null;
+    if (!desquadre && !repartida && !desquadreDoc && !d.ajust_a3 && !d.correccio && !d.no_subvencionable) return null;
     return (
       <div className="flex flex-col items-start gap-0.5 mt-1 font-sans">
         {desquadre !== 0 && (
@@ -122,6 +123,14 @@ function DespesesContent() {
             title={`Les línies del document A3 sumen ${fmtEur(desquadreDoc.total_linies)} € (base + IVA − IRPF) i el total del document és ${fmtEur(desquadreDoc.total_document)} €.`}
           >
             Desquadre A3 {desquadreDoc.diferencia > 0 ? "+" : ""}{fmtEur(desquadreDoc.diferencia)} €
+          </span>
+        )}
+        {d.no_subvencionable && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-800 text-[10px] font-bold whitespace-nowrap"
+            title={`Part no subvencionable: ${fmtPct(d.no_subvencionable.percentatge)}% (${fmtEur(importNoSubvencionable(d))} €). No s'imputa a cap projecte i no compta com a pendent.${d.no_subvencionable.motiu ? `\nMotiu: ${d.no_subvencionable.motiu}` : ""}`}
+          >
+            No subvencionable {fmtPct(d.no_subvencionable.percentatge)}%
           </span>
         )}
         {d.correccio && (

@@ -40,7 +40,9 @@ import {
   percentCents,
   pickMigrationSource,
   splitByExercici,
-  importImputable
+  importImputable,
+  importNoSubvencionable,
+  pctNoSubvencionable
 } from "./sync_utils";
 
 /**
@@ -115,7 +117,8 @@ interface JustificacionsContextType {
   saveImputacions: (
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
-    comentariGlobal?: string
+    comentariGlobal?: string,
+    noSubvencionable?: { percentatge: number; motiu?: string }
   ) => boolean;
   bulkAssignPartida: (despesaIds: string[], partidaId: string, comentaris?: string) => void;
   /** Moves the despeses whose partida is a catalog partida written another way to the catalog one */
@@ -274,7 +277,8 @@ function ambTotals(stored: StoredDespesa[], imputacions: Imputacio[]): Despesa[]
   return stored.map(sd => {
     const t = totals.get(sd.id);
     const pct = t ? round2(t.pct) : 0;
-    return { ...sd, percentatge_total: pct, import_total: t ? round2(t.imp) : 0, estat: estatFromPercent(pct) };
+    // What is marked as not eligible counts as assigned: projects + not eligible at 100% is complete
+    return { ...sd, percentatge_total: pct, import_total: t ? round2(t.imp) : 0, estat: estatFromPercent(round2(pct + pctNoSubvencionable(sd))) };
   });
 }
 
@@ -911,6 +915,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
           partida_id: prev.partida_id && prev.partida_id !== "SENSE_CORRESPONDENCIA" ? canonicalPartidaId(prev.partida_id, partides) : d.partida_id,
           modificat_a3: senseDetall || canvis_a3.length > 0,
           ...(canvis_a3.length > 0 ? { canvis_a3 } : {}),
+          // Marked in the app, not in A3: kept (as a %, so the € follow a new cost)
+          ...(prev.no_subvencionable ? { no_subvencionable: prev.no_subvencionable } : {}),
         });
         existingMap.delete(d.id);
       } else {
@@ -984,7 +990,8 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
   const saveImputacions = (
     despesaId: string,
     allocations: { projecte_id: string; percentatge: number; import: number; observacions?: string }[],
-    comentariGlobal?: string
+    comentariGlobal?: string,
+    noSubvencionable?: { percentatge: number; motiu?: string }
   ): boolean => {
     const currentDespesa = despeses.find(d => d.id === despesaId);
     const otherImputacions = imputacions.filter(imp => imp.despesa_id !== despesaId);
@@ -993,19 +1000,35 @@ export function JustificacionsProvider({ children }: { children: React.ReactNode
       usuari: currentUserEmail(),
     }, idsPresentats(projectes)));
 
+    // Not eligible share: only rewritten when it changes, so its date and author stay meaningful
+    const nsAbans = currentDespesa?.no_subvencionable;
+    const nsPct = noSubvencionable ? round2(Math.max(0, noSubvencionable.percentatge || 0)) : nsAbans?.percentatge || 0;
+    const nsMotiu = noSubvencionable ? noSubvencionable.motiu?.trim() || undefined : nsAbans?.motiu;
+    const canviaNs = Boolean(noSubvencionable) && (nsPct !== (nsAbans?.percentatge || 0) || nsMotiu !== nsAbans?.motiu);
+    const ambNs = (d: Despesa): Despesa => {
+      if (!canviaNs) return d;
+      const { no_subvencionable: _abans, ...rest } = d;
+      return nsPct > 0
+        ? { ...rest, no_subvencionable: { percentatge: nsPct, ...(nsMotiu ? { motiu: nsMotiu } : {}), data: new Date().toISOString(), usuari: currentUserEmail() } } as Despesa
+        : rest as Despesa;
+    };
+
     // The dialog shows what A3 changed: saving the imputation is reviewing it
-    const despesesUpdate = currentDespesa?.modificat_a3
-      ? despeses.map(d => (d.id === despesaId ? marcarRevisada(d) : d))
+    const despesesUpdate = currentDespesa?.modificat_a3 || canviaNs
+      ? despeses.map(d => (d.id === despesaId ? ambNs(d.modificat_a3 ? marcarRevisada(d) : d) : d))
       : undefined;
 
     commit({ imputacions: [...otherImputacions, ...newImps], despeses: despesesUpdate });
     if (refusedRef.current) return false;
 
     const allocSummary = newImps.map(i => `${i.projecte_id} (${round2(i.percentatge)}%, ${i.import.toFixed(2)}€)`).join(", ") || "Sense projectes (0%)";
+    const nsText = nsPct > 0 && currentDespesa
+      ? ` | No subvencionable: ${nsPct}% (${importNoSubvencionable({ ...currentDespesa, percentatge_total: round2(newImps.reduce((a, i) => a + i.percentatge, 0)), import_total: round2(newImps.reduce((a, i) => a + i.import, 0)), no_subvencionable: { percentatge: nsPct } }).toFixed(2)}€)${nsMotiu ? `, motiu: ${nsMotiu}` : ""}`
+      : canviaNs ? " | No subvencionable: eliminat" : "";
     recordLog(
       "imputacio",
       `Imputació de Factura: ${currentDespesa?.ndoc_a3 || despesaId}`,
-      `Proveïdor: ${currentDespesa?.proveidor || "-"} | Cost total: ${currentDespesa ? importImputable(currentDespesa).toFixed(2) : "-"}€ | Repartiment: ${allocSummary}`,
+      `Proveïdor: ${currentDespesa?.proveidor || "-"} | Cost total: ${currentDespesa ? importImputable(currentDespesa).toFixed(2) : "-"}€ | Repartiment: ${allocSummary}${nsText}`,
       { despesa_id: despesaId, comentaris: comentariGlobal }
     );
     return true;
